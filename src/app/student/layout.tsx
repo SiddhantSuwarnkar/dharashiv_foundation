@@ -1,29 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { StudentSidebar } from "@/components/layout/StudentSidebar";
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
 import { GlobalChat } from "@/components/shared/GlobalChat";
-import { useAppContext } from "@/context/AppContext";
 import { RoleGuard } from "@/components/auth/RoleGuard";
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
-  const { currentUser } = useAppContext();
-  const router = useRouter();
-  const [mounted, setMounted] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted || !currentUser) {
-    return null;
-  }
-
   return (
-    <RoleGuard allowedRoles={["student"]}>
+    <RoleGuard>
       <div className="flex min-h-screen bg-muted/30">
       <StudentSidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       

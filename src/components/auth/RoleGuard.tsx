@@ -1,45 +1,94 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAppContext } from "@/context/AppContext";
-import { Role } from "@/types";
-import { getDashboardForRole } from "@/lib/route-utils";
 
 interface RoleGuardProps {
   children: React.ReactNode;
-  allowedRoles: Role[];
 }
 
-export function RoleGuard({ children, allowedRoles }: RoleGuardProps) {
-  const { currentUser } = useAppContext();
+export function RoleGuard({ children }: RoleGuardProps) {
+  const {
+    currentUser,
+    authLoading,
+    authError,
+    profileCompletionRequired,
+  } = useAppContext();
   const router = useRouter();
   const pathname = usePathname();
-  const [isAuthorized, setIsAuthorized] = useState(false);
+  const expectedDashboard =
+    currentUser?.applicationRole === "SYSTEM_ADMIN"
+      ? "/admin"
+      : currentUser?.applicationRole === "GENERAL_MEMBER"
+        ? "/member"
+        : "/login";
+  const currentBase = "/" + pathname.split("/")[1];
+  const isAuthorized = Boolean(
+    currentUser &&
+      currentUser.accountStatus === "ACTIVE" &&
+      !profileCompletionRequired &&
+      ((currentBase === "/admin" &&
+        currentUser.applicationRole === "SYSTEM_ADMIN") ||
+        (currentBase === "/member" &&
+          currentUser.applicationRole === "GENERAL_MEMBER"))
+  );
 
   useEffect(() => {
-    // If not logged in, redirect to login
-    if (!currentUser) {
-      router.push("/login");
+    if (authLoading) return;
+
+    if (profileCompletionRequired) {
+      router.replace("/register?complete=1");
       return;
     }
 
-    const expectedDashboard = getDashboardForRole(currentUser.role);
-    const currentBase = "/" + pathname.split('/')[1];
-
-    if (currentBase === expectedDashboard || (allowedRoles && allowedRoles.includes(currentUser.role))) {
-      setIsAuthorized(true);
-    } else {
-      router.push(expectedDashboard);
+    if (!currentUser) {
+      if (!authError) router.replace("/login");
+      return;
     }
-  }, [currentUser, allowedRoles, router, pathname]);
+
+    if (currentUser.accountStatus !== "ACTIVE") {
+      return;
+    }
+
+    if (!isAuthorized) {
+      router.replace(expectedDashboard);
+    }
+  }, [
+    authError,
+    authLoading,
+    currentUser,
+    expectedDashboard,
+    isAuthorized,
+    profileCompletionRequired,
+    router,
+  ]);
 
   if (!isAuthorized) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAF9F7]">
         <div className="text-center space-y-4">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <p className="text-muted-foreground font-medium">Verifying access...</p>
+          {authLoading ? (
+            <>
+              <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <p className="text-muted-foreground font-medium">Verifying access...</p>
+            </>
+          ) : authError ? (
+            <p role="alert" className="text-red-600 font-medium">{authError}</p>
+          ) : profileCompletionRequired ? (
+            <p className="text-muted-foreground font-medium">
+              Redirecting to profile completion...
+            </p>
+          ) : currentUser && currentUser.accountStatus !== "ACTIVE" ? (
+            <p role="alert" className="text-red-600 font-medium">
+              Your application account is {currentUser.accountStatus.toLowerCase()} and cannot access this page.
+            </p>
+          ) : (
+            <>
+              <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <p className="text-muted-foreground font-medium">Verifying access...</p>
+            </>
+          )}
         </div>
       </div>
     );

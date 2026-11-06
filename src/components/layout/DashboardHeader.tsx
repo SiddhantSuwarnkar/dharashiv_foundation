@@ -2,11 +2,11 @@
 
 import { Menu, Bell, Moon, Search, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Avatar } from "@/components/ui/Avatar";
 import { ProfileCompletionAvatar } from "@/components/ui/ProfileCompletionAvatar";
 import { useAppContext } from "@/context/AppContext";
 import { usePathname, useRouter } from "next/navigation";
 import { Input } from "@/components/ui/Input";
+import { apiRequest } from "@/lib/api";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -17,22 +17,31 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { notifications, currentUser, entrepreneurs } = useAppContext();
-  const currentProfile = entrepreneurs.find(e => e.id === currentUser?.id);
+  const { currentUser, applicationProfile } = useAppContext();
+  const currentProfile = applicationProfile
+    ? {
+        name: applicationProfile.full_name,
+        profile_completion_percent: applicationProfile.profile_completion_percent,
+      }
+    : null;
+  const profilePath =
+    currentUser?.applicationRole === "SYSTEM_ADMIN"
+      ? "/admin/profile"
+      : "/member/profile";
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isDark, setIsDark] = useState(false);
-  
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
 
   // Generate breadcrumbs from pathname
   const paths = pathname.split('/').filter(p => p);
   const breadcrumbs = ["Home", ...paths.map(p => p.charAt(0).toUpperCase() + p.slice(1))];
 
   useEffect(() => {
-    // Check initial theme
-    if (typeof document !== 'undefined') {
-      setIsDark(document.documentElement.classList.contains('dark'));
-    }
+    const timeout = window.setTimeout(
+      () => setIsDark(document.documentElement.classList.contains("dark")),
+      0
+    );
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -42,8 +51,46 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshUnread = async () => {
+      if (!currentUser) {
+        setUnreadCount(0);
+        return;
+      }
+      try {
+        const result = await apiRequest<{ unreadCount: number }>("/api/notifications?page=1&limit=1");
+        if (active) {
+          setUnreadCount(result.unreadCount);
+          setNotificationError(null);
+        }
+      } catch (error) {
+        if (active) {
+          setUnreadCount(0);
+          setNotificationError(error instanceof Error ? error.message : "Unable to load unread notifications.");
+        }
+      }
+    };
+    void refreshUnread();
+    const interval = window.setInterval(() => void refreshUnread(), 60000);
+    window.addEventListener("notificationsChanged", refreshUnread);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("notificationsChanged", refreshUnread);
+    };
+  }, [currentUser]);
+
+  const notificationsPath =
+    currentUser?.applicationRole === "SYSTEM_ADMIN"
+      ? "/admin/notifications"
+      : "/member/notifications";
 
   const toggleTheme = () => {
     if (typeof document !== 'undefined') {
@@ -80,15 +127,15 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
             <form onSubmit={(e) => {
               e.preventDefault();
               const val = searchInputRef.current?.value;
-              if (val) {
-                router.push(`/dashboard/directory?q=${encodeURIComponent(val)}`);
-              } else {
-                router.push(`/dashboard/directory`);
-              }
+              const jobsPath =
+                currentUser?.applicationRole === "SYSTEM_ADMIN"
+                  ? "/admin/jobs"
+                  : "/member/jobs";
+              router.push(val ? `${jobsPath}?q=${encodeURIComponent(val)}` : jobsPath);
             }}>
               <Input 
                 ref={searchInputRef}
-                placeholder="Search members, businesses, opportunities..." 
+                placeholder="Search jobs..."
                 className="pl-9 pr-12 rounded-full bg-card border-border h-10 w-full focus-visible:ring-1 focus-visible:ring-primary focus-visible:border-primary transition-all shadow-sm"
               />
             </form>
@@ -106,7 +153,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
           </div>
 
           <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground" asChild>
-            <Link href="/dashboard/notifications">
+            <Link href={notificationsPath} aria-label={notificationError ? "Notifications unavailable" : "Notifications"} title={notificationError ?? "Notifications"}>
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
                 <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white border-2 border-background">
@@ -122,14 +169,17 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
           <div className="hidden lg:block lg:h-6 lg:w-px lg:bg-border" aria-hidden="true" />
 
-          <Link href="/dashboard/profile" className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
+          <Link href={profilePath} className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
             <div className="hidden lg:flex flex-col items-end">
               <span className="text-sm font-semibold leading-none text-foreground">
-                {currentProfile?.name || "Admin User"}
+                {currentUser?.name || currentUser?.email}
               </span>
-              <span className="text-xs text-success flex items-center mt-1">
-                <span className="w-1.5 h-1.5 bg-success rounded-full mr-1"></span>
-                Online
+              <span className="text-xs text-muted-foreground mt-1">
+                {currentUser?.applicationRole === "SYSTEM_ADMIN"
+                  ? "SYSTEM_ADMIN"
+                  : currentUser?.applicationRole === "GENERAL_MEMBER"
+                    ? "GENERAL_MEMBER"
+                    : ""}
               </span>
             </div>
             <ProfileCompletionAvatar profile={currentProfile} size={32} strokeWidth={2.5} />

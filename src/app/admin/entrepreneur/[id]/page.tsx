@@ -1,6 +1,7 @@
-import { EntrepreneurProfileView } from "@/components/views/EntrepreneurProfileView";
+"use client";
 
-export default async function EntrepreneurProfilePage({ params }: { params: Promise<{ id: string }> }) {
-  const resolvedParams = await params;
-  return <EntrepreneurProfileView id={resolvedParams.id} />;
+import { UnavailableFeature } from "@/components/shared/UnavailableFeature";
+
+export default function AdminEntrepreneurPage() {
+  return <UnavailableFeature title="Member directory is unavailable" description="The V1 permissions do not define access to other members' private profile details." returnHref="/admin" />;
 }

@@ -1,22 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { 
-  Network, LayoutDashboard, Users, UserCheck, 
-  ListTree, Link as LinkIcon, Megaphone, Calendar, 
-  BarChart, Settings, LogOut, Briefcase, Search, UserCircle
+  LayoutDashboard, Search, Users, UserCheck,
+  ListTree, Megaphone, Calendar, Bell, Network, Settings,
+  LogOut, Briefcase, UserCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppContext } from "@/context/AppContext";
 import { ProfileCompletionAvatar } from "@/components/ui/ProfileCompletionAvatar";
 
+interface SidebarNavItem {
+  href: string;
+  label: string;
+  icon: ReactNode;
+  badge?: number;
+}
+
 export function AdminSidebar() {
   const pathname = usePathname();
-  const { logout, entrepreneurs, announcements, currentUser } = useAppContext();
+  const { logout, currentUser, applicationProfile } = useAppContext();
   const router = useRouter();
-
-  const pendingCount = announcements.filter(a => a.status === "Pending").length;
 
   const mainNav = [
     { href: "/admin", label: "Dashboard", icon: <LayoutDashboard className="w-5 h-5" /> },
@@ -25,7 +32,7 @@ export function AdminSidebar() {
   
   const managementNav = [
     { href: "/admin/members", label: "Members", icon: <Users className="w-5 h-5" /> },
-    { href: "/admin/pending", label: "Pending Approvals", icon: <UserCheck className="w-5 h-5" />, badge: pendingCount > 0 ? pendingCount : undefined },
+    { href: "/admin/pending", label: "Pending Approvals", icon: <UserCheck className="w-5 h-5" /> },
     { href: "/admin/categories", label: "Categories", icon: <ListTree className="w-5 h-5" /> },
     { href: "/admin/network", label: "My Network", icon: <Network className="w-5 h-5" /> },
     { href: "/admin/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
@@ -34,6 +41,7 @@ export function AdminSidebar() {
 
   const systemNav = [
     { href: "/admin/announcements", label: "Announcements", icon: <Megaphone className="w-5 h-5" /> },
+    { href: "/admin/notifications", label: "Notifications", icon: <Bell className="w-5 h-5" /> },
     { href: "/admin/settings", label: "Settings", icon: <Settings className="w-5 h-5" /> },
   ];
 
@@ -41,12 +49,16 @@ export function AdminSidebar() {
     { href: "/admin/profile", label: "My Profile", icon: <UserCircle className="w-5 h-5" /> },
   ];
 
-  const handleLogout = () => {
-    logout();
-    router.push("/");
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.push("/");
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
-  const NavItem = ({ item }: { item: any }) => {
+  const NavItem = ({ item }: { item: SidebarNavItem }) => {
     const isActive = pathname === item.href;
     return (
       <Link
@@ -76,12 +88,18 @@ export function AdminSidebar() {
     );
   };
 
-    const currentProfile = entrepreneurs.find(e => e.id === currentUser?.id);
+    const currentProfile = applicationProfile
+      ? {
+          name: applicationProfile.full_name,
+          profile_completion_percent: applicationProfile.profile_completion_percent,
+        }
+      : null;
+    const displayName = currentUser?.name || currentUser?.email || "";
 
     return (
       <div className="hidden md:flex h-screen w-64 flex-col fixed inset-y-0 z-50 bg-gradient-to-b from-[#5c1c04] to-[#b53a06] border-r border-[#8a2a06] text-white shadow-2xl md:shadow-none">
         <Link href="/admin" className="p-6 flex flex-col items-center justify-center space-y-3 mb-2 hover:opacity-90 transition-opacity text-center relative z-10">
-          <img src="/logo.png" alt="Dharashiv Foundation Logo" className="h-16 w-16 object-contain rounded-full shadow-lg border-2 border-white/20 bg-white" />
+          <Image src="/logo.png" alt="Dharashiv Foundation Logo" width={64} height={64} className="h-16 w-16 object-contain rounded-full shadow-lg border-2 border-white/20 bg-white" />
           <span className="font-bold text-lg tracking-tight text-white leading-tight">Dharashiv<br/>Foundation</span>
         </Link>
 
@@ -97,7 +115,7 @@ export function AdminSidebar() {
           </div>
 
           <div className="mb-6">
-            <p className="px-6 text-[10px] font-bold text-white/50 uppercase tracking-widest mb-2">System</p>
+            <p className="px-6 text-[10px] font-bold text-white/50 uppercase tracking-widest mb-2">Announcements</p>
             {systemNav.map((item) => <NavItem key={item.href} item={item} />)}
           </div>
 
@@ -114,8 +132,12 @@ export function AdminSidebar() {
                 <ProfileCompletionAvatar profile={currentProfile} size={36} strokeWidth={2.5} />
               </div>
               <div className="flex flex-col min-w-0 pr-2">
-                <span className="text-sm font-semibold truncate group-hover:text-primary-foreground text-white transition-colors" title={currentProfile?.name || "Admin User"}>{currentProfile?.name || "Admin User"}</span>
-                <span className="text-xs text-white/60 truncate transition-colors" title={currentUser?.email}>{currentUser?.email}</span>
+                <span className="text-sm font-semibold truncate group-hover:text-primary-foreground text-white transition-colors" title={displayName}>{displayName}</span>
+                <span className="text-xs text-white/60 truncate transition-colors">
+                  {currentUser?.applicationRole === "SYSTEM_ADMIN"
+                    ? "System Admin"
+                    : ""}
+                </span>
               </div>
             </Link>
           <button 

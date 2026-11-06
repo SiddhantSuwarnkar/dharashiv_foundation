@@ -1,54 +1,107 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff, Mail, Lock, ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { useAppContext } from "@/context/AppContext";
-import { getDashboardForRole } from "@/lib/route-utils";
+import {
+  getAuthErrorMessage,
+  getRoleDashboardRedirect,
+  verifyBackendSession,
+} from "@/lib/supabase/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, currentUser } = useAppContext();
+  const { setAuthenticatedUser } = useAppContext();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const errorCode = new URLSearchParams(window.location.search).get("error");
+    const message =
+      errorCode === "oauth"
+        ? "Google sign-in could not be completed. Please try again."
+        : errorCode === "inactive"
+          ? "Your application account is not active. Contact an administrator for assistance."
+          : errorCode === "backend"
+            ? "Your application account could not be loaded. Please try again."
+            : null;
+    if (message) {
+      window.setTimeout(
+        () => setError(message),
+        0
+      );
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    // Give it a tiny delay for UX
-    await new Promise(r => setTimeout(r, 600));
+    try {
+      const { data, error: signInError } = await getSupabaseBrowserClient().auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    const result = login(email, password);
-    
-    if (result.success && result.role) {
-      const searchParams = new URLSearchParams(window.location.search);
-      const redirectUrl = searchParams.get('redirect');
-      
-      if (redirectUrl) {
-        router.push(redirectUrl);
-      } else {
-        router.push(getDashboardForRole(result.role));
+      if (signInError) throw signInError;
+      if (!data.session) {
+        throw new Error("No active session was returned. Verify your email address and try again.");
       }
-    } else {
-      setError(result.error || "Login failed");
+
+      const verifiedUser = await verifyBackendSession(data.session.access_token);
+      setAuthenticatedUser(verifiedUser);
+
+      if (
+        verifiedUser.applicationUser &&
+        verifiedUser.applicationUser.status !== "ACTIVE"
+      ) {
+        throw new Error(
+          `Your application account is ${verifiedUser.applicationUser.status.toLowerCase()}. Contact an administrator for assistance.`
+        );
+      }
+
+      const redirectUrl = new URLSearchParams(window.location.search).get("redirect");
+      const applicationUser = verifiedUser.applicationUser;
+      const destination =
+        applicationUser && !verifiedUser.profileCompletionRequired
+          ? getRoleDashboardRedirect(
+              applicationUser.role,
+              redirectUrl,
+              window.location.origin
+            )
+          : "/register?complete=1";
+      router.replace(destination);
+    } catch (authError) {
+      setError(getAuthErrorMessage(authError));
       setIsLoading(false);
     }
   };
 
-  const loadDemo = (role: string) => {
-    if (role === "student") setEmail("student@demo.com");
-    if (role === "business") setEmail("business@demo.com");
-    if (role === "member") setEmail("member@demo.com");
-    if (role === "admin") setEmail("admin@demo.com");
-    setPassword("demo123");
+  const handleGoogleLogin = async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const callbackUrl = new URL("/auth/callback?next=/member", window.location.origin);
+      const { error: oauthError } = await getSupabaseBrowserClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callbackUrl.toString() },
+      });
+
+      if (oauthError) throw oauthError;
+    } catch (authError) {
+      setError(getAuthErrorMessage(authError));
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -102,9 +155,9 @@ export default function LoginPage() {
                   <label className="text-sm font-medium leading-none text-foreground">
                     Password
                   </label>
-                  <a href="#" className="text-xs font-medium text-primary hover:text-primary/80 transition-colors">
+                  <Link href="/reset-password" className="text-xs font-medium text-primary hover:text-primary/80 transition-colors">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
                 <Input 
                   type="password" 
@@ -116,7 +169,7 @@ export default function LoginPage() {
                 />
               </div>
               <Button type="submit" disabled={isLoading} className="w-full bg-primary text-primary-foreground hover:bg-primary/90 transition-all">
-                {isLoading ? "Signing in..." : "Sign In"}
+                {isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</> : "Sign In"}
               </Button>
             </form>
 
@@ -126,22 +179,20 @@ export default function LoginPage() {
                   <div className="w-full border-t border-border" />
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="bg-white px-2 text-muted-foreground">Demo Accounts</span>
+                  <span className="bg-white px-2 text-muted-foreground">Or continue with</span>
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Button variant="outline" onClick={() => loadDemo("student")} className="text-xs px-2 hover:bg-primary/5 hover:text-primary hover:border-primary transition-colors">
-                  Student
-                </Button>
-                <Button variant="outline" onClick={() => loadDemo("business")} className="text-xs px-2 hover:bg-primary/5 hover:text-primary hover:border-primary transition-colors">
-                  Business
-                </Button>
-                <Button variant="outline" onClick={() => loadDemo("member")} className="text-xs px-2 hover:bg-primary/5 hover:text-primary hover:border-primary transition-colors">
-                  Member
-                </Button>
-                <Button variant="outline" onClick={() => loadDemo("admin")} className="text-xs px-2 hover:bg-primary/5 hover:text-primary hover:border-primary transition-colors">
-                  Admin
+              <div className="mt-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isLoading}
+                  onClick={handleGoogleLogin}
+                  className="w-full bg-white hover:bg-primary/5"
+                >
+                  <span aria-hidden="true" className="mr-2 font-bold text-blue-600">G</span>
+                  Continue with Google
                 </Button>
               </div>
             </div>

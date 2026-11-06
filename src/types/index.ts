@@ -2,12 +2,17 @@ export type MembershipType = "Business / Member" | "Core Member / Admin" | "Stud
 export type Role = "business" | "student" | "professional" | "government" | "freelancer" | "other" | "admin";
 export type MemberStatus = "Active" | "Pending" | "Rejected" | "Inactive";
 export type ConnectionStatus = "Not Connected" | "Request Sent" | "Request Received" | "Connected";
+export type ApplicationRole = "SYSTEM_ADMIN" | "GENERAL_MEMBER";
+export type ApplicationStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
 
 export interface User {
   id: string;
-  name?: string;
+  supabaseUid: string;
+  name: string;
   email: string;
   role: Role;
+  applicationRole: ApplicationRole;
+  accountStatus: ApplicationStatus;
   membershipType?: MembershipType; // Legacy
 }
 

@@ -1,12 +1,22 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { Entrepreneur } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function calculateProfileCompletion(profile: any): number {
+export type ProfileCompletionInput = Partial<Entrepreneur> & {
+  profile_completion_percent?: number;
+};
+
+export function calculateProfileCompletion(
+  profile: ProfileCompletionInput | null | undefined
+): number {
   if (!profile) return 0;
+  if (typeof profile.profile_completion_percent === "number") {
+    return Math.max(0, Math.min(100, profile.profile_completion_percent));
+  }
   let score = 0;
   
   // Basic Info (20%)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
 import { useAppContext } from "@/context/AppContext";
@@ -8,22 +8,38 @@ import { Avatar } from "@/components/ui/Avatar";
 import Link from "next/link";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { currentUser, entrepreneurs } = useAppContext();
+  const { currentUser, applicationProfile, authLoading, profileCompletionRequired } = useAppContext();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-
-  const currentProfile = entrepreneurs.find(e => e.id === currentUser?.id);
 
   useEffect(() => {
-    setMounted(true);
-    if (!currentUser) {
-      router.push("/login");
-    } else if (currentUser.role !== "admin") {
-      router.push("/dashboard");
+    if (authLoading) return;
+    if (profileCompletionRequired) {
+      router.replace("/register?complete=1");
+    } else if (!currentUser) {
+      router.replace("/login");
+    } else if (currentUser.applicationRole !== "SYSTEM_ADMIN") {
+      router.replace("/member");
     }
-  }, [currentUser, router]);
+  }, [authLoading, currentUser, profileCompletionRequired, router]);
 
-  if (!mounted || !currentUser || currentUser.role !== "admin") {
+  if (
+    authLoading ||
+    !currentUser ||
+    currentUser.applicationRole !== "SYSTEM_ADMIN" ||
+    currentUser.accountStatus !== "ACTIVE" ||
+    profileCompletionRequired
+  ) {
+    if (
+      !authLoading &&
+      currentUser &&
+      currentUser.accountStatus !== "ACTIVE"
+    ) {
+      return (
+        <div role="alert" className="min-h-screen flex items-center justify-center p-6 text-center">
+          Your application account is {currentUser.accountStatus.toLowerCase()} and cannot access the admin area.
+        </div>
+      );
+    }
     return null; 
   }
 
@@ -37,14 +53,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/admin/profile" className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
               <div className="hidden lg:flex flex-col items-end">
                 <span className="text-sm font-semibold leading-none text-foreground">
-                  {currentProfile?.name || "Admin User"}
+                  {currentUser.name || currentUser.email}
                 </span>
-                <span className="text-xs text-success flex items-center mt-1">
-                  <span className="w-1.5 h-1.5 bg-success rounded-full mr-1"></span>
-                  Online
+                <span className="text-xs text-muted-foreground mt-1">
+                  {currentUser.applicationRole}
                 </span>
               </div>
-              <Avatar size="sm" src={currentProfile?.profileImage} fallback={currentProfile?.name?.charAt(0) || "A"} />
+              <Avatar size="sm" fallback={applicationProfile?.full_name.charAt(0) || currentUser.email.charAt(0)} />
             </Link>
           </div>
         </header>

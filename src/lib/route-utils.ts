@@ -1,5 +1,3 @@
-import { Role } from "@/types";
-
 export function getDashboardForRole(role?: string): string {
   if (!role) return "/member"; // safe fallback
 

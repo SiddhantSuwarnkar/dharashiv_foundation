@@ -1,0 +1,354 @@
+const { pool } = require("../config/db");
+const { HttpError } = require("../lib/errors");
+const { optionalText, requiredText, uuid } = require("../lib/validation");
+const {
+  purgeStagedFile,
+  readStoredFile,
+  removeStoredFile,
+  restoreStagedFile,
+  stageStoredFile,
+  writeUpload,
+} = require("../storage/files");
+
+const profileColumns = {
+  registrationCategory: ["registration_category", 50],
+  fullName: ["full_name", 150],
+  village: ["village", 150],
+  taluka: ["taluka", 150],
+  district: ["district", 150],
+  currentCity: ["current_city", 150],
+  gender: ["gender", 30],
+  whatsappMobile: ["whatsapp_mobile", 20],
+  callingMobile: ["calling_mobile", 20],
+};
+
+function validateDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new HttpError(400, "invalid_date", "Date of birth must use YYYY-MM-DD.");
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value || date > new Date()) {
+    throw new HttpError(400, "invalid_date", "Date of birth must be a valid past date.");
+  }
+  return value;
+}
+
+async function getProfile(databasePool, userId) {
+  const { rows } = await databasePool.query(
+    `SELECT p.id, p.registration_category, p.full_name, p.village, p.taluka,
+            p.district, p.current_city,
+            TO_CHAR(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+            p.gender, p.whatsapp_mobile, p.calling_mobile, p.email,
+            p.profile_completion_percent, p.created_at, p.updated_at,
+            (SELECT f.id FROM files f
+              WHERE f.entity_type = 'PROFILE_IMAGE' AND f.entity_id = p.id
+              ORDER BY f.created_at DESC LIMIT 1) AS profile_image_file_id,
+            sp.college_institution, sp.course_degree, sp.branch_department,
+            sp.class_year, sp.profile_completion_percent AS student_completion,
+            pp.designation, pp.organization, pp.professional_category,
+            pp.experience, pp.skills, pp.profile_completion_percent AS professional_completion,
+            bp.id AS business_profile_id, bp.category_id,
+            bc.name AS business_category, bp.business_type, bp.business_name,
+            bp.profile_completion_percent AS business_completion
+       FROM profiles p
+       LEFT JOIN student_profiles sp ON sp.user_id = p.id
+       LEFT JOIN professional_profiles pp ON pp.user_id = p.id
+       LEFT JOIN business_profiles bp ON bp.user_id = p.id
+       LEFT JOIN business_categories bc ON bc.id = bp.category_id
+      WHERE p.id = $1`,
+    [userId]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const {
+    college_institution, course_degree, branch_department, class_year, student_completion,
+    designation, organization, professional_category, experience, skills, professional_completion,
+    business_profile_id, category_id, business_category, business_type, business_name, business_completion,
+    ...profile
+  } = row;
+  return {
+    ...profile,
+    student_profile: college_institution !== null || course_degree !== null || branch_department !== null || class_year !== null
+      ? { college_institution, course_degree, branch_department, class_year, profile_completion_percent: student_completion }
+      : null,
+    professional_profile: designation !== null || organization !== null || professional_category !== null || experience !== null || skills !== null
+      ? { designation, organization, professional_category, experience, skills, profile_completion_percent: professional_completion }
+      : null,
+    business_profile: business_profile_id
+      ? {
+          id: business_profile_id,
+          category_id,
+          category_name: business_category,
+          business_type,
+          business_name,
+          profile_completion_percent: business_completion,
+        }
+      : null,
+  };
+}
+
+function validateOptionalProfile(value, fields) {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "invalid_profile", "Optional profile details must be an object or null.");
+  }
+  return Object.fromEntries(fields.map(([key, max]) => [key, optionalText(value[key], key, max)]));
+}
+
+async function updateProfile(databasePool, userId, input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new HttpError(400, "invalid_profile", "Profile details are required.");
+  }
+  const client = await databasePool.connect();
+  try {
+    await client.query("BEGIN");
+    const current = await getProfile(client, userId);
+    if (!current) throw new HttpError(404, "profile_not_found", "Application profile not found.");
+
+    const updates = [];
+    const values = [];
+    for (const [key, [column, max]] of Object.entries(profileColumns)) {
+      if (Object.hasOwn(input, key)) {
+        const value = requiredText(input[key], key, max);
+        values.push(value);
+        updates.push(`${column} = $${values.length}`);
+      }
+    }
+    if (Object.hasOwn(input, "dateOfBirth")) {
+      values.push(validateDate(input.dateOfBirth));
+      updates.push(`date_of_birth = $${values.length}`);
+    }
+    if (Object.hasOwn(input, "registrationCategory") &&
+        !["business", "student", "professional", "government", "freelancer", "other"].includes(input.registrationCategory)) {
+      throw new HttpError(400, "invalid_registration_category", "Select a valid registration category.");
+    }
+    if (Object.hasOwn(input, "whatsappMobile") && !/^\+?[0-9\s()-]{7,20}$/.test(input.whatsappMobile)) {
+      throw new HttpError(400, "invalid_phone", "WhatsApp mobile number is invalid.");
+    }
+    if (Object.hasOwn(input, "callingMobile") && !/^\+?[0-9\s()-]{7,20}$/.test(input.callingMobile)) {
+      throw new HttpError(400, "invalid_phone", "Calling mobile number is invalid.");
+    }
+
+    if (updates.length) {
+      const completionFields = [
+        input.fullName ?? current.full_name,
+        input.village ?? current.village,
+        input.taluka ?? current.taluka,
+        input.district ?? current.district,
+        input.currentCity ?? current.current_city,
+        input.dateOfBirth ?? current.date_of_birth,
+        input.gender ?? current.gender,
+        input.whatsappMobile ?? current.whatsapp_mobile,
+        input.callingMobile ?? current.calling_mobile,
+      ];
+      const completion = Math.round(completionFields.filter(Boolean).length / completionFields.length * 100);
+      values.push(completion);
+      updates.push(`profile_completion_percent = $${values.length}`, "updated_at = NOW()");
+      values.push(userId);
+      await client.query(
+        `UPDATE profiles SET ${updates.join(", ")} WHERE id = $${values.length}`,
+        values
+      );
+    }
+
+    const optionalProfiles = [
+      {
+        inputKey: "studentProfile",
+        table: "student_profiles",
+        columns: ["college_institution", "course_degree", "branch_department", "class_year"],
+        fields: [["collegeInstitution", 255], ["courseDegree", 255], ["branchDepartment", 255], ["classYear", 100]],
+      },
+      {
+        inputKey: "professionalProfile",
+        table: "professional_profiles",
+        columns: ["designation", "organization", "professional_category", "experience", "skills"],
+        fields: [["designation", 255], ["organization", 255], ["professionalCategory", 150], ["experience", 100], ["skills", 5000]],
+      },
+    ];
+    for (const optional of optionalProfiles) {
+      if (!Object.hasOwn(input, optional.inputKey)) continue;
+      const parsed = validateOptionalProfile(input[optional.inputKey], optional.fields);
+      if (parsed === null) {
+        await client.query(`DELETE FROM ${optional.table} WHERE user_id = $1`, [userId]);
+        continue;
+      }
+      const fields = optional.fields.map(([field]) => field);
+      const columns = optional.columns;
+      const insertColumns = ["user_id", ...columns];
+      const params = [userId, ...fields.map((field) => parsed[field])];
+      const placeholders = params.map((_, index) => `$${index + 1}`).join(", ");
+      const assignments = columns.map((column) => `${column} = EXCLUDED.${column}`);
+      await client.query(
+        `INSERT INTO ${optional.table} (${insertColumns.join(", ")})
+         VALUES (${placeholders})
+         ON CONFLICT (user_id) DO UPDATE SET ${assignments.join(", ")}, updated_at = NOW()`,
+        params
+      );
+    }
+
+    if (Object.hasOwn(input, "businessProfile")) {
+      const business = input.businessProfile;
+      if (business === null) {
+        await client.query("DELETE FROM business_profiles WHERE user_id = $1", [userId]);
+      } else {
+        if (!business || typeof business !== "object" || Array.isArray(business)) {
+          throw new HttpError(400, "invalid_business_profile", "Business profile details must be an object or null.");
+        }
+        const categoryId = uuid(business.categoryId, "categoryId");
+        const businessType = optionalText(business.businessType, "businessType", 150);
+        const businessName = optionalText(business.businessName, "businessName", 255);
+        const exists = await client.query("SELECT 1 FROM business_categories WHERE id = $1", [categoryId]);
+        if (!exists.rowCount) throw new HttpError(400, "invalid_category", "The selected business category does not exist.");
+        await client.query(
+          `INSERT INTO business_profiles (user_id, category_id, business_type, business_name)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (user_id) DO UPDATE SET category_id = EXCLUDED.category_id,
+             business_type = EXCLUDED.business_type, business_name = EXCLUDED.business_name,
+             updated_at = NOW()`,
+          [userId, categoryId, businessType, businessName]
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    return getProfile(databasePool, userId);
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("Profile update transaction rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function listBusinessCategories(databasePool = pool) {
+  const { rows } = await databasePool.query(
+    "SELECT id, name FROM business_categories ORDER BY name"
+  );
+  return rows;
+}
+
+async function replaceProfileImage(databasePool, userId, file) {
+  const saved = await writeUpload(file, "profile-image");
+  const client = await databasePool.connect();
+  let stagedOldFiles = [];
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT id, storage_path FROM files
+        WHERE uploaded_by = $1 AND entity_type = 'PROFILE_IMAGE' AND entity_id = $1
+        FOR UPDATE`,
+      [userId]
+    );
+    for (const oldFile of rows) {
+      const staged = await stageStoredFile(oldFile.storage_path);
+      if (staged) stagedOldFiles.push(staged);
+    }
+    await client.query(
+      `INSERT INTO files (uploaded_by, storage_path, original_name, mime_type, size_bytes, entity_type, entity_id)
+       VALUES ($1, $2, $3, $4, $5, 'PROFILE_IMAGE', $1)`,
+      [userId, saved.storagePath, saved.originalName, saved.mimeType, saved.sizeBytes]
+    );
+    if (rows.length) {
+      await client.query("DELETE FROM files WHERE id = ANY($1::uuid[])", [rows.map((fileRow) => fileRow.id)]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("Profile image transaction rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    for (const staged of stagedOldFiles.reverse()) {
+      try { await restoreStagedFile(staged); }
+      catch (restoreError) {
+        console.error("Could not restore a replaced profile image.", { code: restoreError.code || "unknown" });
+      }
+    }
+    try { await removeStoredFile(saved.storagePath); }
+    catch (cleanupError) {
+      console.error("Could not clean up an uncommitted profile image.", { code: cleanupError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+  for (const staged of stagedOldFiles) {
+    try { await purgeStagedFile(staged); }
+    catch (error) {
+      console.error("Could not purge a replaced profile image.", { code: error.code || "unknown" });
+    }
+  }
+  const { rows } = await databasePool.query(
+    `SELECT id FROM files WHERE uploaded_by = $1 AND entity_type = 'PROFILE_IMAGE' AND entity_id = $1
+     ORDER BY created_at DESC LIMIT 1`,
+    [userId]
+  );
+  return { fileId: rows[0].id };
+}
+
+async function deleteProfileImage(databasePool, userId, fileId) {
+  const client = await databasePool.connect();
+  let staged = null;
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT id, storage_path FROM files
+        WHERE id = $1 AND uploaded_by = $2 AND entity_type = 'PROFILE_IMAGE' AND entity_id = $2
+        FOR UPDATE`,
+      [uuid(fileId), userId]
+    );
+    if (!rows[0]) throw new HttpError(404, "file_not_found", "Profile image not found.");
+    staged = await stageStoredFile(rows[0].storage_path);
+    await client.query("DELETE FROM files WHERE id=$1", [rows[0].id]);
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("Profile image deletion rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    try { await restoreStagedFile(staged); }
+    catch (restoreError) {
+      console.error("Could not restore a profile image after deletion failed.", { code: restoreError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+  try { await purgeStagedFile(staged); }
+  catch (error) {
+    console.error("Could not purge a deleted profile image.", { code: error.code || "unknown" });
+  }
+}
+
+async function getAuthorizedFile(databasePool, user, fileId) {
+  const { rows } = await databasePool.query(
+    `SELECT id, uploaded_by, storage_path, original_name, mime_type, size_bytes, entity_type, entity_id
+       FROM files WHERE id = $1`,
+    [uuid(fileId)]
+  );
+  const file = rows[0];
+  if (!file) throw new HttpError(404, "file_not_found", "File not found.");
+  let mayRead = user.role === "SYSTEM_ADMIN" || file.uploaded_by === user.localUserId;
+  if (file.entity_type === "ANNOUNCEMENT_ATTACHMENT" && user.role !== "SYSTEM_ADMIN") {
+    const { rowCount } = await databasePool.query(
+      `SELECT 1 FROM announcements
+        WHERE id=$1 AND status='PUBLISHED' AND (expires_at IS NULL OR expires_at>NOW())`,
+      [file.entity_id]
+    );
+    mayRead = rowCount > 0;
+  }
+  if (!mayRead) throw new HttpError(403, "forbidden", "You cannot access this file.");
+  const content = await readStoredFile(file.storage_path);
+  return { ...file, content };
+}
+
+module.exports = {
+  deleteProfileImage,
+  getAuthorizedFile,
+  getProfile,
+  listBusinessCategories,
+  replaceProfileImage,
+  updateProfile,
+};

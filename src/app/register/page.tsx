@@ -1,110 +1,268 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Briefcase, GraduationCap, Building2, Landmark, UserCircle, User, Loader2 } from "lucide-react";
+import { CheckCircle2, Briefcase, GraduationCap, Building2, Landmark, UserCircle, User, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { useAppContext } from "@/context/AppContext";
-import { Role } from "@/types";
-import { getDashboardForRole } from "@/lib/route-utils";
+import {
+  completeBackendRegistration,
+  getAuthErrorMessage,
+  verifyBackendSession,
+} from "@/lib/supabase/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-const roles: { id: Role; label: string; icon: React.ReactNode }[] = [
+const registrationCategories = [
   { id: "business", label: "Business / Entrepreneur", icon: <Briefcase className="w-6 h-6" /> },
   { id: "student", label: "Student", icon: <GraduationCap className="w-6 h-6" /> },
   { id: "professional", label: "Service / Salaried Professional", icon: <Building2 className="w-6 h-6" /> },
   { id: "government", label: "Government Service", icon: <Landmark className="w-6 h-6" /> },
   { id: "freelancer", label: "Self-Employed / Freelancer", icon: <UserCircle className="w-6 h-6" /> },
   { id: "other", label: "Other", icon: <User className="w-6 h-6" /> },
-];
+] as const;
 
-const businessCategories = [
-  "Retail & Trading", "Manufacturing", "Agriculture & Allied", "Food & Beverage", 
-  "Construction & Infrastructure", "Technology & IT", "Healthcare", "Education", 
-  "Finance & Accounting", "Professional Services", "Transport & Logistics", 
-  "Hospitality & Tourism", "Real Estate", "Media & Creative", "Textile & Garments", 
-  "Beauty & Wellness", "Automobile", "Energy", "Social / NGO", "Other"
-];
+type RegistrationCategory = (typeof registrationCategories)[number]["id"];
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { register } = useAppContext();
+  const { setAuthenticatedUser } = useAppContext();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [businessCategories, setBusinessCategories] = useState<{ id: string; name: string }[]>([]);
+  const [businessCategoriesError, setBusinessCategoriesError] = useState<string | null>(null);
+  const [hasAuthenticatedSession, setHasAuthenticatedSession] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
 
   const [formData, setFormData] = useState({
     name: "", gaon: "", taluka: "", district: "", currentCity: "",
     dob: "", gender: "", whatsappMobile: "", callingMobile: "", email: "",
-    role: "" as Role | "",
-    businessCategory: "", businessType: ""
+    password: "", confirmPassword: "",
+    registrationCategory: "" as RegistrationCategory | "",
+    businessCategory: "", businessType: "",
   });
+
+  useEffect(() => {
+    let active = true;
+
+    const initializeRegistration = async () => {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (!session) return;
+
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!active || !user) return;
+
+        setHasAuthenticatedSession(true);
+        const metadata = user.user_metadata ?? {};
+        const category = registrationCategories.some(
+          (item) => item.id === metadata.registrationCategory
+        )
+          ? (metadata.registrationCategory as RegistrationCategory)
+          : "";
+
+        setFormData((previous) => ({
+          ...previous,
+          name: typeof metadata.fullName === "string"
+            ? metadata.fullName
+            : typeof metadata.full_name === "string"
+              ? metadata.full_name
+              : typeof metadata.name === "string"
+                ? metadata.name
+                : previous.name,
+          gaon: typeof metadata.village === "string" ? metadata.village : previous.gaon,
+          taluka: typeof metadata.taluka === "string" ? metadata.taluka : previous.taluka,
+          district: typeof metadata.district === "string" ? metadata.district : previous.district,
+          currentCity: typeof metadata.currentCity === "string" ? metadata.currentCity : previous.currentCity,
+          dob: typeof metadata.dateOfBirth === "string" ? metadata.dateOfBirth : previous.dob,
+          gender: typeof metadata.gender === "string" ? metadata.gender : previous.gender,
+          whatsappMobile: typeof metadata.whatsappMobile === "string" ? metadata.whatsappMobile : previous.whatsappMobile,
+          callingMobile: typeof metadata.callingMobile === "string" ? metadata.callingMobile : previous.callingMobile,
+          email: user.email ?? previous.email,
+          registrationCategory: category || previous.registrationCategory,
+          businessCategory: typeof metadata.businessCategory === "string" ? metadata.businessCategory : previous.businessCategory,
+          businessType: typeof metadata.businessType === "string" ? metadata.businessType : previous.businessType,
+        }));
+      } catch {
+        if (new URLSearchParams(window.location.search).get("complete") === "1") {
+          setError("Your sign-in session could not be loaded. Please sign in again.");
+        }
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    };
+
+    void initializeRegistration();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
+    fetch(`${apiUrl}/api/auth/business-categories`, { cache: "no-store" })
+      .then(async (response) => {
+        const result: unknown = await response.json().catch(() => null);
+        if (!response.ok || !result || typeof result !== "object" || !("data" in result) || !Array.isArray(result.data)) {
+          throw new Error("Business categories are temporarily unavailable.");
+        }
+        return result.data.filter(
+          (category): category is { id: string; name: string } =>
+            typeof category === "object" && category !== null &&
+            "id" in category && typeof category.id === "string" &&
+            "name" in category && typeof category.name === "string"
+        );
+      })
+      .then((categories) => {
+        if (active) setBusinessCategories(categories);
+      })
+      .catch(() => {
+        if (active) setBusinessCategoriesError("Business categories could not be loaded. Please try again later.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get("reason");
+    const message =
+      reason === "verification"
+        ? "Verify your email address before completing community registration."
+        : reason === "profile"
+          ? "Please complete all required personal details before continuing."
+          : reason === "retry"
+            ? "Your profile could not be saved. Review your details and try again."
+            : null;
+    if (message) {
+      const timeout = window.setTimeout(() => setError(message), 0);
+      return () => window.clearTimeout(timeout);
+    }
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleRoleSelect = (roleId: Role) => {
-    setFormData({ ...formData, role: roleId });
+  const handleRegistrationCategorySelect = (registrationCategory: RegistrationCategory) => {
+    setFormData({ ...formData, registrationCategory });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
 
-    if (!formData.role) {
-      setError("Please select a role.");
+    if (!formData.registrationCategory) {
+      setError("Please select what best describes you.");
       return;
     }
 
-    if (formData.role === "business" && !formData.businessCategory) {
+    if (formData.registrationCategory === "business" && !formData.businessCategory) {
       setError("Please select a Business Category.");
+      return;
+    }
+
+    if (!hasAuthenticatedSession && formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match.");
       return;
     }
 
     setIsLoading(true);
 
-    // Simulate network request
-    await new Promise(r => setTimeout(r, 800));
+    try {
+      const registrationData = {
+        fullName: formData.name.trim(),
+        village: formData.gaon.trim(),
+        taluka: formData.taluka.trim(),
+        district: formData.district.trim(),
+        currentCity: formData.currentCity.trim(),
+        dateOfBirth: formData.dob,
+        gender: formData.gender,
+        whatsappMobile: formData.whatsappMobile.trim(),
+        callingMobile: formData.callingMobile.trim(),
+        registrationCategory: formData.registrationCategory,
+        businessCategory: formData.businessCategory.trim(),
+        businessType: formData.businessType.trim(),
+      };
 
-    const result = register({
-      name: formData.name,
-      email: formData.email,
-      role: formData.role,
-      gaon: formData.gaon,
-      taluka: formData.taluka,
-      district: formData.district,
-      currentCity: formData.currentCity,
-      dob: formData.dob,
-      gender: formData.gender,
-      whatsappMobile: formData.whatsappMobile,
-      callingMobile: formData.callingMobile,
-      businessCategory: formData.businessCategory,
-      businessType: formData.businessType,
-      // Minimal defaults to satisfy Entrepreneur interface
-      designation: formData.role === "business" ? "Owner" : "Member",
-      companyName: formData.businessType || "N/A",
-      industry: formData.businessCategory || "General",
-      location: formData.currentCity,
-      profileImage: "",
-      verified: false,
-      memberSince: new Date().toISOString(),
-      status: "Active",
-      description: "",
-      services: [],
-      targetCustomers: [],
-      industriesServed: [],
-      lookingFor: [],
-      businessNeeds: "",
-      phone: formData.callingMobile,
-    });
+      const supabase = getSupabaseBrowserClient();
+      if (hasAuthenticatedSession) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-    if (result.success) {
-      const destination = getDashboardForRole(formData.role);
-      router.push(destination);
-    } else {
-      setError(result.error || "Registration failed. Please try again.");
+        if (!session) {
+          throw new Error("Your sign-in session expired. Please sign in again.");
+        }
+
+        await completeBackendRegistration(session.access_token, registrationData);
+        const verifiedUser = await verifyBackendSession(session.access_token);
+        setAuthenticatedUser(verifiedUser);
+        router.replace(
+          verifiedUser.applicationUser?.role === "SYSTEM_ADMIN" ? "/admin" : "/member"
+        );
+        return;
+      }
+
+      const callbackUrl = new URL("/auth/callback?next=/member", window.location.origin);
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: formData.email.trim(),
+        password: formData.password,
+        options: {
+          emailRedirectTo: callbackUrl.toString(),
+          data: registrationData,
+        },
+      });
+
+      if (signUpError) throw signUpError;
+      if (data.user?.identities?.length === 0) {
+        throw new Error("An account with this email already exists. Please sign in instead.");
+      }
+
+      if (data.session) {
+        await completeBackendRegistration(data.session.access_token, registrationData);
+        const verifiedUser = await verifyBackendSession(data.session.access_token);
+        setAuthenticatedUser(verifiedUser);
+        router.replace(
+          verifiedUser.applicationUser?.role === "SYSTEM_ADMIN" ? "/admin" : "/member"
+        );
+        return;
+      }
+
+      setSuccess(
+        "Check your email and follow the verification link to finish creating your community profile. Your application account will be created after verification."
+      );
+      setIsLoading(false);
+    } catch (authError) {
+      setError(getAuthErrorMessage(authError));
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    setError(null);
+    setSuccess(null);
+    setIsLoading(true);
+
+    try {
+      const callbackUrl = new URL("/auth/callback?next=/member", window.location.origin);
+      const { error: oauthError } = await getSupabaseBrowserClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callbackUrl.toString() },
+      });
+
+      if (oauthError) throw oauthError;
+    } catch (authError) {
+      setError(getAuthErrorMessage(authError));
       setIsLoading(false);
     }
   };
@@ -128,6 +286,11 @@ export default function RegisterPage() {
           {error && (
             <div className="p-4 text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg shadow-sm">
               {error}
+            </div>
+          )}
+          {success && (
+            <div role="status" className="p-4 text-sm font-medium text-green-700 bg-green-50 border border-green-200 rounded-lg shadow-sm">
+              {success}
             </div>
           )}
 
@@ -190,23 +353,37 @@ export default function RegisterPage() {
 
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-foreground">Email Address <span className="text-red-500">*</span></label>
-                <Input type="email" name="email" value={formData.email} onChange={handleChange} required placeholder="name@example.com" className="bg-white border-gray-300 focus-visible:ring-primary" />
+                <Input type="email" name="email" value={formData.email} onChange={handleChange} required readOnly={hasAuthenticatedSession} placeholder="name@example.com" className="bg-white border-gray-300 focus-visible:ring-primary" />
               </div>
+
+              {!hasAuthenticatedSession && !checkingSession && (
+                <>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">Password <span className="text-red-500">*</span></label>
+                    <Input type="password" name="password" value={formData.password} onChange={handleChange} required autoComplete="new-password" className="bg-white border-gray-300 focus-visible:ring-primary" />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">Confirm Password <span className="text-red-500">*</span></label>
+                    <Input type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} required autoComplete="new-password" className="bg-white border-gray-300 focus-visible:ring-primary" />
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 
-          {/* Section 2: Role */}
+          {/* Section 2: Registration category */}
           <Card className="shadow-md border-border/50 overflow-hidden">
             <CardHeader className="bg-white border-b pb-4">
               <CardTitle className="text-xl text-foreground">What best describes you?</CardTitle>
             </CardHeader>
             <CardContent className="pt-6 bg-white grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {roles.map((r) => {
-                const isSelected = formData.role === r.id;
+              {registrationCategories.map((r) => {
+                const isSelected = formData.registrationCategory === r.id;
                 return (
                   <div 
                     key={r.id}
-                    onClick={() => handleRoleSelect(r.id)}
+                    onClick={() => handleRegistrationCategorySelect(r.id)}
                     className={`relative flex items-center p-4 border rounded-xl cursor-pointer transition-all duration-200 group hover:-translate-y-0.5 hover:shadow-md ${
                       isSelected 
                         ? 'border-primary bg-primary/5 ring-1 ring-primary' 
@@ -229,7 +406,7 @@ export default function RegisterPage() {
           </Card>
 
           {/* Section 3: Business Information (Conditional) */}
-          {formData.role === "business" && (
+          {formData.registrationCategory === "business" && (
             <Card className="shadow-md border-border/50 border-t-4 border-t-primary animate-in fade-in slide-in-from-bottom-4 duration-300">
               <CardHeader className="bg-white border-b pb-4">
                 <CardTitle className="text-xl text-foreground">Business Information</CardTitle>
@@ -246,10 +423,12 @@ export default function RegisterPage() {
                     className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   >
                     <option value="">Select a Category</option>
-                    {businessCategories.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
+                    {businessCategories.map((category) => (
+                      <option key={category.id} value={category.name}>{category.name}</option>
                     ))}
                   </select>
+                  {businessCategoriesError && <p role="alert" className="text-sm text-red-600">{businessCategoriesError}</p>}
+                  {!businessCategoriesError && businessCategories.length === 0 && <p className="text-sm text-muted-foreground">No business categories are currently available.</p>}
                 </div>
                 
                 <div className="space-y-2">
@@ -267,15 +446,37 @@ export default function RegisterPage() {
           )}
 
           <div className="flex flex-col items-center gap-4 pt-4">
-            <Button type="submit" size="lg" disabled={isLoading} className="w-full sm:w-auto min-w-[200px] h-14 rounded-full text-lg shadow-lg hover:shadow-xl transition-all">
+            {success && (
+              <div role="status" className="w-full p-4 text-sm font-medium text-green-700 bg-green-50 border border-green-200 rounded-lg shadow-sm">
+                {success}
+              </div>
+            )}
+            <Button type="submit" size="lg" disabled={isLoading || checkingSession} className="w-full sm:w-auto min-w-[200px] h-14 rounded-full text-lg shadow-lg hover:shadow-xl transition-all">
               {isLoading ? (
                 <>
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  Creating Account...
+                  {hasAuthenticatedSession ? "Saving Profile..." : "Creating Account..."}
                 </>
               ) : (
-                "Create Account"
+                hasAuthenticatedSession ? "Complete Profile" : "Create Account"
               )}
+            </Button>
+
+            <div className="w-full flex items-center gap-3 text-sm text-muted-foreground">
+              <span className="flex-1 border-t border-border" />
+              <span>Or sign up with</span>
+              <span className="flex-1 border-t border-border" />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isLoading || checkingSession || hasAuthenticatedSession}
+              onClick={handleGoogleSignUp}
+              className="w-full sm:w-auto min-w-[200px] bg-white"
+            >
+              <span aria-hidden="true" className="mr-2 font-bold text-blue-600">G</span>
+              Continue with Google
             </Button>
             
             <p className="text-sm text-muted-foreground">

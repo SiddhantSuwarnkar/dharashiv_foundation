@@ -5,37 +5,44 @@ import { useRouter, usePathname } from "next/navigation";
 import { EntrepreneurSidebar } from "@/components/layout/EntrepreneurSidebar";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
-import { GlobalChat } from "@/components/shared/GlobalChat";
 import { useAppContext } from "@/context/AppContext";
 import { Avatar } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { RoleGuard } from "@/components/auth/RoleGuard";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { currentUser, entrepreneurs } = useAppContext();
+  const {
+    currentUser,
+    applicationProfile,
+    authLoading,
+    profileCompletionRequired,
+    authError,
+  } = useAppContext();
   const router = useRouter();
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    if (!currentUser) {
-      router.push("/login");
-    } else if (currentUser.role === "admin" && pathname === "/dashboard") {
-      // Only redirect to /admin if they try to access the root /dashboard page directly
-      router.push("/admin");
+    if (authLoading) return;
+    if (profileCompletionRequired) {
+      router.replace("/register?complete=1");
+      return;
     }
-  }, [currentUser, router, pathname]);
+    if (!currentUser) {
+      if (!authError) router.replace("/login");
+    } else if (currentUser.applicationRole === "SYSTEM_ADMIN" && pathname === "/dashboard") {
+      router.replace("/admin");
+    }
+  }, [authError, authLoading, currentUser, profileCompletionRequired, router, pathname]);
 
-  if (!mounted || !currentUser) {
+  if (authLoading || profileCompletionRequired || !currentUser) {
     return null; // or a loading spinner
   }
 
-  const isAdmin = currentUser.role === "admin";
+  const isAdmin = currentUser.applicationRole === "SYSTEM_ADMIN";
 
   return (
-    <RoleGuard allowedRoles={["business", "admin"]}>
+    <RoleGuard>
       <div className="flex min-h-screen bg-muted/30">
       {isAdmin ? (
         <AdminSidebar />
@@ -51,14 +58,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link href="/admin/profile" className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
                 <div className="hidden lg:flex flex-col items-end">
                   <span className="text-sm font-semibold leading-none text-foreground">
-                    {entrepreneurs.find(e => e.id === currentUser?.id)?.name || "Admin User"}
+                    {currentUser.name || currentUser.email}
                   </span>
-                  <span className="text-xs text-success flex items-center mt-1">
-                    <span className="w-1.5 h-1.5 bg-success rounded-full mr-1"></span>
-                    Online
+                  <span className="text-xs text-muted-foreground mt-1">
+                    {currentUser.applicationRole}
                   </span>
                 </div>
-                <Avatar size="sm" src={entrepreneurs.find(e => e.id === currentUser?.id)?.profileImage} fallback={entrepreneurs.find(e => e.id === currentUser?.id)?.name?.charAt(0) || "A"} />
+                <Avatar size="sm" fallback={applicationProfile?.full_name.charAt(0) || currentUser.email.charAt(0)} />
               </Link>
             </div>
           </header>
@@ -70,7 +76,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
-      {!isAdmin && <GlobalChat />}
     </div>
     </RoleGuard>
   );

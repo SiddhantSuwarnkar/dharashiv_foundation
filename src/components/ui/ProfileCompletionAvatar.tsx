@@ -1,8 +1,11 @@
 import React from "react";
-import { calculateProfileCompletion } from "@/lib/utils";
+import {
+  calculateProfileCompletion,
+  type ProfileCompletionInput,
+} from "@/lib/utils";
 
 interface ProfileCompletionAvatarProps {
-  profile: any;
+  profile: ProfileCompletionInput | null | undefined;
   size?: number;
   strokeWidth?: number;
   className?: string;

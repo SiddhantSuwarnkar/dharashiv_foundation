@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { 
-  LayoutDashboard, Search, Users, Calendar, 
-  Briefcase, Megaphone, Bell, UserCircle, Settings, LogOut 
+  LayoutDashboard, Search, Users, Calendar, Briefcase, Megaphone, Bell, UserCircle, Settings, LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppContext } from "@/context/AppContext";
@@ -15,12 +15,24 @@ interface SidebarProps {
   setIsOpen?: (open: boolean) => void;
 }
 
+interface SidebarNavItem {
+  href: string;
+  label: string;
+  icon: ReactNode;
+}
+
 export function MemberSidebar({ isOpen, setIsOpen }: SidebarProps) {
   const pathname = usePathname();
-  const { currentUser, entrepreneurs, logout } = useAppContext();
+  const { currentUser, applicationProfile, logout } = useAppContext();
   const router = useRouter();
 
-  const currentProfile = entrepreneurs.find(e => e.id === currentUser?.id);
+  const currentProfile = applicationProfile
+    ? {
+        name: applicationProfile.full_name,
+        profile_completion_percent: applicationProfile.profile_completion_percent,
+      }
+    : null;
+  const displayName = currentUser?.name || currentUser?.email || "";
 
   const mainNav = [
     { href: "/member", label: "Dashboard", icon: <LayoutDashboard className="w-5 h-5" /> },
@@ -40,12 +52,16 @@ export function MemberSidebar({ isOpen, setIsOpen }: SidebarProps) {
     { href: "/member/settings", label: "Settings", icon: <Settings className="w-5 h-5" /> },
   ];
 
-  const handleLogout = () => {
-    logout();
-    router.push("/");
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.push("/");
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
-  const NavItem = ({ item }: { item: any }) => {
+  const NavItem = ({ item }: { item: SidebarNavItem }) => {
     const isActive = pathname === item.href || (pathname.startsWith(item.href) && item.href !== "/member");
     // Handle the exact root path match for /member
     const isExactDashboard = item.href === "/member" && pathname === "/member";
@@ -117,8 +133,12 @@ export function MemberSidebar({ isOpen, setIsOpen }: SidebarProps) {
               <ProfileCompletionAvatar profile={currentProfile} size={36} strokeWidth={2.5} />
             </div>
             <div className="flex flex-col min-w-0 pr-2">
-              <span className="text-sm font-semibold truncate group-hover:text-primary-foreground text-white transition-colors" title={currentProfile?.name || "General Member"}>{currentProfile?.name || "General Member"}</span>
-              <span className="text-xs text-white/60 truncate transition-colors">Member</span>
+              <span className="text-sm font-semibold truncate group-hover:text-primary-foreground text-white transition-colors" title={displayName}>{displayName}</span>
+              <span className="text-xs text-white/60 truncate transition-colors">
+                {currentUser?.applicationRole === "GENERAL_MEMBER"
+                  ? "General Member"
+                  : ""}
+              </span>
             </div>
           </Link>
           <button 

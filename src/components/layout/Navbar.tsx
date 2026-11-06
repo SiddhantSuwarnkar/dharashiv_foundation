@@ -14,11 +14,9 @@ export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const links = [
-    { href: "/#about", label: "About" },
     { href: "/#community", label: "Community" },
-    { href: "/#entrepreneurs", label: "Entrepreneurs" },
+    { href: "/#entrepreneurs", label: "V1 Access" },
     { href: "/#events", label: "Events" },
-    { href: "/#how-it-works", label: "How It Works" },
   ];
 
   useEffect(() => {

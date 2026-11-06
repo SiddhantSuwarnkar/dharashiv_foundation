@@ -2,28 +2,43 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MemberSidebar } from "@/components/layout/MemberSidebar";
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
-import { GlobalChat } from "@/components/shared/GlobalChat";
 import { useAppContext } from "@/context/AppContext";
 import { RoleGuard } from "@/components/auth/RoleGuard";
 
 export default function MemberLayout({ children }: { children: React.ReactNode }) {
-  const { currentUser } = useAppContext();
+  const { currentUser, authLoading, authError, profileCompletionRequired } = useAppContext();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!authLoading && profileCompletionRequired) {
+      router.replace("/register?complete=1");
+      return;
+    }
+    if (!authLoading && !currentUser && !authError) {
+      router.replace("/login");
+    }
+  }, [authLoading, authError, currentUser, profileCompletionRequired, router]);
 
-  if (!mounted || !currentUser) {
+  if (authLoading || profileCompletionRequired) {
     return null;
   }
 
+  if (!currentUser) {
+    if (!authError) return null;
+    return (
+      <div role="alert" className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#FAF9F7] p-6 text-center">
+        <p className="text-red-600 font-medium">{authError}</p>
+        <Link href="/login" className="text-primary hover:underline">Return to sign in</Link>
+      </div>
+    );
+  }
+
   return (
-    <RoleGuard allowedRoles={["professional", "government", "freelancer", "other"]}>
+    <RoleGuard>
       <div className="flex min-h-screen bg-muted/30">
       <MemberSidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
@@ -34,7 +49,6 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           {children}
         </main>
       </div>
-      <GlobalChat />
       </div>
     </RoleGuard>
   );

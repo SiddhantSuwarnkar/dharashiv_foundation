@@ -24,37 +24,26 @@ export function Footer() {
             <div>
               <h3 className="font-bold mb-6 text-foreground">Platform</h3>
               <ul className="space-y-4 text-muted-foreground font-medium">
-                <li><Link href="/#about" className="hover:text-primary transition-colors inline-flex items-center group">About <ArrowUpRight className="w-3 h-3 ml-1 opacity-0 -translate-y-1 translate-x-1 group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 transition-all" /></Link></li>
                 <li><Link href="/#community" className="hover:text-primary transition-colors inline-flex items-center group">Community <ArrowUpRight className="w-3 h-3 ml-1 opacity-0 -translate-y-1 translate-x-1 group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 transition-all" /></Link></li>
-                <li><Link href="/#entrepreneurs" className="hover:text-primary transition-colors inline-flex items-center group">Entrepreneurs <ArrowUpRight className="w-3 h-3 ml-1 opacity-0 -translate-y-1 translate-x-1 group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 transition-all" /></Link></li>
                 <li><Link href="/#events" className="hover:text-primary transition-colors inline-flex items-center group">Events <ArrowUpRight className="w-3 h-3 ml-1 opacity-0 -translate-y-1 translate-x-1 group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 transition-all" /></Link></li>
-                <li><Link href="/#how-it-works" className="hover:text-primary transition-colors inline-flex items-center group">How It Works <ArrowUpRight className="w-3 h-3 ml-1 opacity-0 -translate-y-1 translate-x-1 group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 transition-all" /></Link></li>
               </ul>
             </div>
             <div>
               <h3 className="font-bold mb-6 text-foreground">Account</h3>
               <ul className="space-y-4 text-muted-foreground font-medium">
-                <li><Link href="/join" className="hover:text-primary transition-colors">Join Foundation</Link></li>
+                <li><Link href="/register" className="hover:text-primary transition-colors">Join Foundation</Link></li>
                 <li><Link href="/login" className="hover:text-primary transition-colors">Login</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="font-bold mb-6 text-foreground">Connect</h3>
-              <ul className="space-y-4 text-muted-foreground font-medium">
-                <li><Link href="/#contact" className="hover:text-primary transition-colors">Contact Us</Link></li>
-                <li><a href="#" className="hover:text-primary transition-colors">LinkedIn</a></li>
-                <li><a href="#" className="hover:text-primary transition-colors">Twitter</a></li>
-              </ul>
+              <p className="text-muted-foreground font-medium">Official contact and social links will be published when available.</p>
             </div>
           </div>
         </div>
         
         <div className="pt-8 border-t border-border flex flex-col md:flex-row items-center justify-between gap-4 text-sm font-medium text-muted-foreground">
           <p>© {new Date().getFullYear()} Dharashiv Foundation. All rights reserved.</p>
-          <div className="flex gap-6">
-            <Link href="/privacy" className="hover:text-primary transition-colors">Privacy Policy</Link>
-            <Link href="/terms" className="hover:text-primary transition-colors">Terms of Service</Link>
-          </div>
         </div>
       </div>
     </footer>
