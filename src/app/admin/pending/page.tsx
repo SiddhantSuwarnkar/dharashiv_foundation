@@ -1,7 +1,14 @@
 "use client";
 
-import { AdminMembersPanel } from "@/components/features/AdminMembersPanel";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function PendingMembersPage() {
-  return <AdminMembersPanel initialStatus="PENDING" />;
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace("/admin/members");
+  }, [router]);
+
+  return null;
 }

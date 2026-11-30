@@ -103,11 +103,66 @@ export function NotificationsPanel() {
   const hasUnread = unreadCount > 0;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
       <header className="flex items-center justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight">Notifications</h1><p className="mt-1 text-sm text-muted-foreground">Updates on your applications, registrations, and foundation announcements.</p></div>{hasUnread && <Button variant="outline" size="sm" onClick={() => void markAllRead()}><Check className="mr-2 h-4 w-4" />Mark all as read</Button>}</header>
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
       <div className="flex flex-wrap gap-2"><Input aria-label="Search notifications" placeholder="Search notifications" value={search} onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }} /><select aria-label="Filter notifications by read state" className="h-10 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => { setLoading(true); setPage(1); setStatus(event.target.value); }}><option value="">All notifications</option><option value="UNREAD">Unread</option><option value="READ">Read</option></select><select aria-label="Sort notifications" className="h-10 rounded-md border bg-background px-3 text-sm" value={`${sort}:${order}`} onChange={(event) => { const [nextSort, nextOrder] = event.target.value.split(":"); setLoading(true); setPage(1); setSort(nextSort); setOrder(nextOrder); }}><option value="created_at:DESC">Newest first</option><option value="created_at:ASC">Oldest first</option><option value="title:ASC">Title A–Z</option><option value="read_at:ASC">Read state</option></select></div>
-      {loading ? <p role="status">Loading notifications...</p> : notifications.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center"><Bell className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">You are all caught up</p><p className="mt-1 text-sm text-muted-foreground">New updates will appear here.</p></div> : <div className="space-y-3">{notifications.map((notification) => <Card key={notification.id} className={!notification.read_at ? "border-primary/30 bg-primary/5" : ""}><CardContent className="flex items-start justify-between gap-4 p-4"><div><p className="font-medium">{notification.title}</p><p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{notification.body}</p><p className="mt-2 text-xs text-muted-foreground">{new Date(notification.created_at).toLocaleString()}</p><div className="mt-2 flex gap-2">{relatedHref(notification) && <Button size="sm" variant="link" className="h-auto p-0" onClick={() => void openRelated(notification)}>Open related page</Button>}{!notification.read_at && <Button size="sm" variant="ghost" className="h-auto p-0" onClick={() => void markRead(notification.id)}>Mark read</Button>}</div></div></CardContent></Card>)}</div>}
+      {loading ? (
+        <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading notifications...</p>
+      ) : notifications.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-orange-200/60 p-12 text-center bg-card">
+          <Bell className="mx-auto mb-3 h-10 w-10 text-muted-foreground/60" />
+          <p className="font-semibold text-base">You are all caught up</p>
+          <p className="mt-1 text-sm text-muted-foreground">New updates will appear here.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {notifications.map((notification) => (
+            <Card
+              key={notification.id}
+              className={`transition-colors duration-200 ${
+                !notification.read_at
+                  ? "border-primary/40 bg-gradient-to-r from-primary/5 via-card to-card"
+                  : "bg-card hover:bg-muted/30"
+              }`}
+            >
+              <CardContent className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 p-5">
+                <div className="space-y-1.5 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-base text-foreground">{notification.title}</p>
+                    {!notification.read_at && (
+                      <span className="flex h-2 w-2 rounded-full bg-primary" title="Unread" />
+                    )}
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed">
+                    {notification.body}
+                  </p>
+                  <p className="text-xs text-muted-foreground pt-1">
+                    {new Date(notification.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex sm:flex-col items-end gap-2 shrink-0 self-end sm:self-start">
+                  {relatedHref(notification) && (
+                    <Button size="sm" variant="outline" onClick={() => void openRelated(notification)}>
+                      View details
+                    </Button>
+                  )}
+                  {!notification.read_at && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs text-muted-foreground"
+                      onClick={() => void markRead(notification.id)}
+                    >
+                      Mark read
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
       {!loading && totalPages > 1 && <div className="flex justify-center gap-3"><Button variant="outline" disabled={page <= 1} onClick={() => { setLoading(true); setPage((value) => value - 1); }}>Previous</Button><span className="self-center text-sm">Page {page} of {totalPages}</span><Button variant="outline" disabled={page >= totalPages} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Next</Button></div>}
     </div>
   );

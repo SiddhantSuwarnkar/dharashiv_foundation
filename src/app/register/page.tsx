@@ -15,6 +15,29 @@ import {
 } from "@/lib/supabase/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
+const defaultBusinessCategories = [
+  "Retail & Trading",
+  "Manufacturing",
+  "Agriculture & Allied",
+  "Food & Beverage",
+  "Construction & Infrastructure",
+  "Technology & IT",
+  "Healthcare",
+  "Education",
+  "Finance & Accounting",
+  "Professional Services",
+  "Transport & Logistics",
+  "Hospitality & Tourism",
+  "Real Estate",
+  "Media & Creative",
+  "Textile & Garments",
+  "Beauty & Wellness",
+  "Automobile",
+  "Energy",
+  "Social / NGO",
+  "Other",
+];
+
 const registrationCategories = [
   { id: "business", label: "Business / Entrepreneur", icon: <Briefcase className="w-6 h-6" /> },
   { id: "student", label: "Student", icon: <GraduationCap className="w-6 h-6" /> },
@@ -32,7 +55,9 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [businessCategories, setBusinessCategories] = useState<{ id: string; name: string }[]>([]);
+  const [businessCategories, setBusinessCategories] = useState<{ id: string; name: string }[]>(
+    defaultBusinessCategories.map((name) => ({ id: name, name }))
+  );
   const [businessCategoriesError, setBusinessCategoriesError] = useState<string | null>(null);
   const [hasAuthenticatedSession, setHasAuthenticatedSession] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);

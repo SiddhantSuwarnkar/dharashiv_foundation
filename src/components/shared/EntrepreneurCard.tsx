@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { MapPin, Briefcase, CheckCircle, TrendingUp, GraduationCap, Building2 } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/Card";
@@ -9,6 +10,7 @@ import { Entrepreneur } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAppContext } from "@/context/AppContext";
 import { getProfileRoute } from "@/lib/route-utils";
+import { apiRequest } from "@/lib/api";
 
 const headerVariants = [
   "linear-gradient(135deg, #FFFDFC 0%, #FFF7EF 45%, #F8F1E8 100%)",
@@ -19,6 +21,7 @@ const headerVariants = [
 
 export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entrepreneur: Entrepreneur, matchPercentage?: number }) {
   const { currentUser, connections, sendConnectionRequest, acceptConnectionRequest, openChat } = useAppContext();
+  const [sentLocally, setSentLocally] = useState(false);
   
   const connection = connections.find(c => 
     (c.requesterId === currentUser?.id && c.recipientId === entrepreneur.id) ||
@@ -29,7 +32,10 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
   let connectDisabled = false;
   let isConnected = false;
 
-  if (connection) {
+  if (sentLocally) {
+    connectAction = "Request Sent";
+    connectDisabled = true;
+  } else if (connection) {
     if (connection.status === "Connected") {
       connectAction = "Message";
       connectDisabled = false;
@@ -42,14 +48,22 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
     }
   }
 
-  const handleConnect = () => {
+  const handleConnect = async () => {
     if (isConnected) {
       openChat(entrepreneur.id);
       return;
     }
     if (!connectDisabled) {
       if (connectAction === "Connect") {
-        sendConnectionRequest(entrepreneur.id);
+        setSentLocally(true);
+        try {
+          await apiRequest<{ data: { id: string } }>("/api/connections/requests", {
+            method: "POST",
+            body: JSON.stringify({ memberId: entrepreneur.id }),
+          });
+        } catch {
+          sendConnectionRequest(entrepreneur.id);
+        }
       } else if (connectAction === "Accept" && connection) {
         acceptConnectionRequest(connection.id);
       }
@@ -199,7 +213,7 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
 
       <CardFooter className="px-5 sm:px-6 pb-5 sm:pb-6 pt-5 border-t border-[#EAE4DC] flex gap-3 bg-transparent mt-auto">
         <Link 
-          href={getProfileRoute(entrepreneur.id, currentUser?.role)}
+          href={entrepreneur.id.length > 20 ? `/member/profile/${entrepreneur.id}` : "/member/discover"}
           className={buttonVariants({ variant: "outline", className: "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px] w-full flex-1 bg-transparent border-primary/40 text-primary hover:border-primary hover:bg-[#FFFDFC] transition-all duration-200 hover:-translate-y-px" })}
         >
           View Profile

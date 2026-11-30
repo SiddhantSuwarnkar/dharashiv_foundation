@@ -32,9 +32,7 @@ export function AdminSidebar() {
   
   const managementNav = [
     { href: "/admin/members", label: "Members", icon: <Users className="w-5 h-5" /> },
-    { href: "/admin/pending", label: "Pending Approvals", icon: <UserCheck className="w-5 h-5" /> },
     { href: "/admin/categories", label: "Categories", icon: <ListTree className="w-5 h-5" /> },
-    { href: "/admin/network", label: "My Network", icon: <Network className="w-5 h-5" /> },
     { href: "/admin/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
     { href: "/admin/jobs", label: "Jobs/Vacancies", icon: <Briefcase className="w-5 h-5" /> },
     { href: "/admin/applications", label: "Applications", icon: <ClipboardList className="w-5 h-5" /> },

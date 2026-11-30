@@ -653,34 +653,6 @@ test("event deletion locks the event and preserves registrations", async () => {
     return { rows: [], rowCount: 0 };
   });
 
-  test("event capacity cannot be lowered below active registrations", async () => {
-    const pool = fakePool(() => ({ rows: [] }), (sql) => {
-      if (sql.includes("SELECT id,start_at,end_at,registration_deadline,capacity,is_paid,registration_fee")) {
-        return { rows: [{ id: "event-id", start_at: "2026-12-01T00:00:00Z", end_at: null, registration_deadline: null, capacity: 10, is_paid: false, registration_fee: 0 }] };
-      }
-      if (sql.includes("SELECT COUNT(*)::int AS count FROM event_registrations")) return { rows: [{ count: 3 }] };
-      return { rows: [] };
-    });
-    await assert.rejects(
-      events.updateEvent(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6", { capacity: 2 }),
-      (error) => error instanceof HttpError && error.status === 409
-    );
-    assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
-    assert.ok(!pool.queries.some(({ sql }) => sql.startsWith("UPDATE events SET")));
-  });
-
-  test("application withdrawal records the previous status in history", async () => {
-    const pool = fakePool(() => ({ rows: [] }), (sql) => {
-      if (sql.includes("SELECT id,status FROM job_applications")) return { rows: [{ id: "application-id", status: "UNDER_REVIEW" }] };
-      return { rows: [] };
-    });
-    const result = await jobs.withdrawApplication(pool, "member-id", "b5a7655e-14af-4e16-bc37-1573c820b80d");
-    assert.deepEqual(result, { id: "application-id", status: "WITHDRAWN" });
-    const history = pool.queries.find(({ sql }) => sql.includes("INSERT INTO job_application_status_history"));
-    assert.equal(history.values[1], "UNDER_REVIEW");
-    assert.equal(history.values[2], "member-id");
-    assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
-  });
   await assert.rejects(
     events.deleteEvent(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6"),
     (error) => error.status === 409
@@ -688,4 +660,33 @@ test("event deletion locks the event and preserves registrations", async () => {
   assert.match(pool.queries[1].sql, /FOR UPDATE/);
   assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
   assert.ok(!pool.queries.some(({ sql }) => sql.startsWith("DELETE FROM events")));
+});
+
+test("event capacity cannot be lowered below active registrations", async () => {
+  const pool = fakePool(() => ({ rows: [] }), (sql) => {
+    if (sql.includes("SELECT id,start_at,end_at,registration_deadline,capacity,is_paid,registration_fee")) {
+      return { rows: [{ id: "event-id", start_at: "2026-12-01T00:00:00Z", end_at: null, registration_deadline: null, capacity: 10, is_paid: false, registration_fee: 0 }] };
+    }
+    if (sql.includes("SELECT COUNT(*)::int AS count FROM event_registrations")) return { rows: [{ count: 3 }] };
+    return { rows: [] };
+  });
+  await assert.rejects(
+    events.updateEvent(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6", { capacity: 2 }),
+    (error) => error instanceof HttpError && error.status === 409
+  );
+  assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
+  assert.ok(!pool.queries.some(({ sql }) => sql.startsWith("UPDATE events SET")));
+});
+
+test("application withdrawal records the previous status in history", async () => {
+  const pool = fakePool(() => ({ rows: [] }), (sql) => {
+    if (sql.includes("SELECT id,status FROM job_applications")) return { rows: [{ id: "application-id", status: "UNDER_REVIEW" }] };
+    return { rows: [] };
+  });
+  const result = await jobs.withdrawApplication(pool, "member-id", "b5a7655e-14af-4e16-bc37-1573c820b80d");
+  assert.deepEqual(result, { id: "application-id", status: "WITHDRAWN" });
+  const history = pool.queries.find(({ sql }) => sql.includes("INSERT INTO job_application_status_history"));
+  assert.equal(history.values[1], "UNDER_REVIEW");
+  assert.equal(history.values[2], "member-id");
+  assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
 });

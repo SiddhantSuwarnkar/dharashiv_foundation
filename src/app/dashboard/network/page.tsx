@@ -1,7 +1,12 @@
 "use client";
 
-import { UnavailableFeature } from "@/components/shared/UnavailableFeature";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function DashboardNetworkPage() {
-  return <UnavailableFeature title="Connections are outside V1" description="Networking and connection management are outside the agreed V1 scope. No sample connection data is shown." returnHref="/dashboard" />;
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/dashboard");
+  }, [router]);
+  return null;
 }

@@ -13,6 +13,7 @@ function assert(condition, status, code, message) {
 function handleError(error, req, res, next) {
   if (res.headersSent) return next(error);
   if (error instanceof HttpError) {
+    console.warn(`[API ${error.status}] ${req.method} ${req.originalUrl || req.url}:`, error.code, "-", error.message, "Body:", req.body);
     return res.status(error.status).json({
       error: { code: error.code, message: error.message },
     });

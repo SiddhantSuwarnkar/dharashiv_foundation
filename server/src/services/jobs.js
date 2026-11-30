@@ -238,6 +238,12 @@ async function applyForJob(pool, user, jobId, input, resumeFile) {
   const fullName = requiredText(input.fullName, "fullName", 150);
   const email = requiredText(input.email, "email", 255);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "invalid_email", "Enter a valid email address.");
+  const phone = optionalText(input.phone, "phone", 20);
+  const college = optionalText(input.college, "college", 255);
+  const passOutYear = optionalText(input.passOutYear, "passOutYear", 50);
+  const qualification = optionalText(input.qualification, "qualification", 255);
+  const skills = optionalText(input.skills, "skills", 5000);
+  const experienceLevel = optionalText(input.experienceLevel, "experienceLevel", 100);
   const coverLetter = requiredText(input.coverLetter, "coverLetter", 10000);
   let resumeUrl = optionalText(input.resumeLink, "resumeLink", 2000);
   const resumeSource = input.resumeSource ?? (resumeFile ? "UPLOAD" : resumeUrl ? "LINK" : "PROFILE");
@@ -291,11 +297,11 @@ async function applyForJob(pool, user, jobId, input, resumeFile) {
     }
     const { rows } = await client.query(
       `INSERT INTO job_applications
-         (id,job_id,applicant_id,full_name,email,resume_link,cover_letter,resume_file_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       RETURNING id,job_id,applicant_id,full_name,email,resume_link,cover_letter,
+         (id,job_id,applicant_id,full_name,email,phone,college,pass_out_year,qualification,skills,experience_level,resume_link,cover_letter,resume_file_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       RETURNING id,job_id,applicant_id,full_name,email,phone,college,pass_out_year,qualification,skills,experience_level,resume_link,cover_letter,
          resume_file_id,status,created_at,updated_at`,
-      [applicationId, id, user.localUserId, fullName, email, resumeUrl, coverLetter, fileId]
+      [applicationId, id, user.localUserId, fullName, email, phone, college, passOutYear, qualification, skills, experienceLevel, resumeUrl, coverLetter, fileId]
     );
     await client.query(
       `INSERT INTO job_application_status_history
@@ -350,12 +356,15 @@ async function listApplications(pool, user, query, jobId) {
   if (search) {
     values.push(`%${search}%`);
     clauses.push(`(ja.full_name ILIKE $${values.length} OR ja.email ILIKE $${values.length}
-      OR ja.cover_letter ILIKE $${values.length} OR j.title ILIKE $${values.length})`);
+      OR ja.college ILIKE $${values.length} OR ja.skills ILIKE $${values.length}
+      OR ja.qualification ILIKE $${values.length} OR ja.cover_letter ILIKE $${values.length}
+      OR j.title ILIKE $${values.length})`);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   const { rows } = await pool.query(
-    `SELECT ja.id, ja.job_id, ja.applicant_id, ja.full_name, ja.email, ja.resume_link,
-            ja.resume_file_id,ja.cover_letter,ja.status,ja.created_at,ja.updated_at,
+    `SELECT ja.id, ja.job_id, ja.applicant_id, ja.full_name, ja.email, ja.phone,
+            ja.college, ja.pass_out_year, ja.qualification, ja.skills, ja.experience_level,
+            ja.resume_link, ja.resume_file_id, ja.cover_letter, ja.status, ja.created_at, ja.updated_at,
             ${user.role === "SYSTEM_ADMIN" ? "ja.reviewer_notes," : ""}
             j.title AS job_title
        FROM job_applications ja JOIN jobs j ON j.id = ja.job_id ${where}

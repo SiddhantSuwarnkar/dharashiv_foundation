@@ -110,6 +110,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsClient(true);
     let active = true;
     let previousToken: string | null | undefined;
+    let hasInitialized = false;
     let checkId = 0;
     let supabase;
 
@@ -132,6 +133,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
 
       if (!accessToken) {
+        hasInitialized = true;
         setCurrentUser(null);
         setProfileCompletionRequired(false);
         setApplicationProfile(null);
@@ -139,10 +141,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setAuthLoading(true);
+      // Only trigger full loading state on first initialization
+      if (!hasInitialized) {
+        setAuthLoading(true);
+      }
+
       try {
         const verifiedUser = await verifyBackendSession(accessToken);
         if (active && currentCheck === checkId) {
+          hasInitialized = true;
           setCurrentUser(toCurrentUser(verifiedUser));
           setProfileCompletionRequired(verifiedUser.profileCompletionRequired);
           setApplicationProfile(verifiedUser.profile);
@@ -155,6 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (active && currentCheck === checkId) {
+          hasInitialized = true;
           setCurrentUser(null);
           setAuthError(error instanceof Error ? error.message : "Unable to verify your account.");
           setProfileCompletionRequired(false);

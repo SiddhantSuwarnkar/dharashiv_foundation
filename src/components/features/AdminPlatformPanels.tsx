@@ -6,15 +6,20 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { apiRequest } from "@/lib/api";
-import type { ApiData, ApiJobApplication, ApiPage } from "@/types/api";
+import type { ApiData, ApiEvent, ApiJobApplication, ApiPage } from "@/types/api";
 
 interface AdminRegistration {
   id: string;
+  event_id?: string;
   status: "REGISTERED" | "ATTENDED" | "CANCELLED";
   event_title: string;
   start_at: string;
   location: string | null;
   full_name: string;
+  email?: string;
+  phone?: string;
+  notes?: string;
+  created_at?: string;
   payment_status: string;
   transaction_reference: string | null;
   payment_amount: number | null;
@@ -118,12 +123,40 @@ export function AdminApplicationsPanel() {
     <header><h1 className="text-2xl font-bold">Job applications</h1><p className="mt-1 text-sm text-muted-foreground">Review all applications, add private notes, and maintain status history.</p></header>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-    <div className="flex flex-wrap gap-2"><Input aria-label="Search applications" placeholder="Search applicants or jobs" value={search} onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }} /><select aria-label="Filter applications by status" className="h-10 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => { setLoading(true); setPage(1); setStatus(event.target.value); }}><option value="">All statuses</option>{["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "REJECTED", "HIRED", "WITHDRAWN"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></div>
+    <div className="flex flex-wrap gap-2">
+      <Input aria-label="Search applications" placeholder="Search applicants or jobs" value={search} onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }} />
+      <select aria-label="Filter applications by status" className="h-10 rounded-md border bg-background px-3 text-sm font-medium" value={status} onChange={(event) => { setLoading(true); setPage(1); setStatus(event.target.value); }}>
+        <option value="">All</option>
+        <option value="SHORTLISTED">Shortlisted</option>
+        <option value="REJECTED">Rejected</option>
+      </select>
+    </div>
     <Card><CardContent className="divide-y p-5">
       {loading ? <p role="status">Loading applications...</p> : items.length === 0 ? <p className="text-sm text-muted-foreground">No applications found.</p> : items.map((item) => <article key={item.id} className="space-y-3 py-5 first:pt-0 last:pb-0">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{item.full_name} · {item.job_title}</h2><p className="text-sm text-muted-foreground">{item.email} · Applied {new Date(item.created_at).toLocaleDateString()}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.cover_letter}</p></div><Badge variant="outline">{item.status.replaceAll("_", " ")}</Badge></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{item.full_name} · {item.job_title}</h2><p className="text-sm text-muted-foreground">{item.email} · Applied {new Date(item.created_at).toLocaleDateString()}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.cover_letter}</p></div><Badge variant={item.status === "SHORTLISTED" ? "secondary" : item.status === "REJECTED" ? "destructive" : "outline"}>{item.status.replaceAll("_", " ")}</Badge></div>
         <label className="block space-y-1 text-sm">Private reviewer notes<textarea maxLength={10000} className="min-h-20 w-full rounded-md border bg-background px-3 py-2" value={notes[item.id] ?? item.reviewer_notes ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))} /></label>
-        <div className="flex flex-wrap gap-2"><select aria-label={`Review status for ${item.full_name}`} className="h-10 rounded-md border bg-background px-3 text-sm" value={item.status} onChange={(event) => void save(item, event.target.value as ApiJobApplication["status"])}>{["APPLIED", "UNDER_REVIEW", "SHORTLISTED", "REJECTED", "HIRED"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select><Button size="sm" variant="outline" onClick={() => void save(item, item.status)}>Save notes</Button><Button size="sm" variant="outline" onClick={() => void toggleHistory(item.id)}>Status history</Button></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            type="button"
+            variant={item.status === "SHORTLISTED" ? "default" : "outline"}
+            className={item.status === "SHORTLISTED" ? "bg-green-600 hover:bg-green-700 text-white font-medium" : "border-green-600 text-green-700 hover:bg-green-50 font-medium"}
+            onClick={() => void save(item, "SHORTLISTED")}
+          >
+            {item.status === "SHORTLISTED" ? "✓ Shortlisted" : "Shortlist"}
+          </Button>
+          <Button
+            size="sm"
+            type="button"
+            variant={item.status === "REJECTED" ? "destructive" : "outline"}
+            className={item.status === "REJECTED" ? "bg-red-600 hover:bg-red-700 text-white font-medium" : "border-red-600 text-red-600 hover:bg-red-50 font-medium"}
+            onClick={() => void save(item, "REJECTED")}
+          >
+            {item.status === "REJECTED" ? "✕ Rejected" : "Reject"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void save(item, item.status)}>Save notes</Button>
+          <Button size="sm" variant="outline" onClick={() => void toggleHistory(item.id)}>Status history</Button>
+        </div>
         {history[item.id] && <ol className="space-y-1 rounded-lg bg-muted/40 p-3 text-sm">{history[item.id].map((row, index) => <li key={`${row.changed_at}-${index}`}>{row.previous_status ?? "Submitted"} → {row.new_status} · {row.changed_by_name} · {new Date(row.changed_at).toLocaleString()}</li>)}</ol>}
       </article>)}
     </CardContent></Card>
@@ -132,20 +165,46 @@ export function AdminApplicationsPanel() {
 }
 
 export function AdminRegistrationsPanel() {
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventSearch, setEventSearch] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState<ApiEvent | null>(null);
+
   const [items, setItems] = useState<AdminRegistration[]>([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const load = useCallback(async () => {
+  const loadEvents = useCallback(async () => {
     try {
+      setEventsLoading(true);
+      const query = new URLSearchParams({ page: "1", limit: "50", sort: "start_at", order: "ASC" });
+      if (eventSearch) query.set("search", eventSearch);
+      const result = await apiRequest<ApiPage<ApiEvent>>(`/api/events?${query}`);
+      setEvents(result.data);
+      setError(null);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Unable to load events.");
+    } finally {
+      setEventsLoading(false);
+    }
+  }, [eventSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadEvents(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadEvents]);
+
+  const loadRegistrations = useCallback(async (eventId: string) => {
+    try {
+      setLoading(true);
       const query = new URLSearchParams({ page: String(page), limit: String(pageLimit), search, sort: "created_at", order: "DESC" });
       if (status) query.set("status", status);
-      const result = await apiRequest<ApiPage<AdminRegistration>>(`/api/admin/registrations?${query}`);
+      const result = await apiRequest<ApiPage<AdminRegistration>>(`/api/events/${eventId}/registrations?${query}`);
       setItems(result.data);
       setTotalPages(result.pagination.totalPages);
       setError(null);
@@ -157,28 +216,187 @@ export function AdminRegistrationsPanel() {
   }, [page, search, status]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    if (selectedEvent) {
+      const timer = window.setTimeout(() => { void loadRegistrations(selectedEvent.id); }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [selectedEvent, loadRegistrations]);
 
   async function update(id: string, nextStatus: AdminRegistration["status"]) {
     try {
       await apiRequest(`/api/events/registrations/${id}`, { method: "PATCH", body: JSON.stringify({ status: nextStatus }) });
       setNotice("Registration status updated.");
-      await load();
+      if (selectedEvent) {
+        await loadRegistrations(selectedEvent.id);
+        await loadEvents();
+      }
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : "Unable to update registration.");
     }
   }
 
-  return <section className="mx-auto max-w-6xl space-y-5">
-    <header><h1 className="text-2xl font-bold">Event registrations</h1><p className="mt-1 text-sm text-muted-foreground">Review attendance and simulated-payment records. A “PAID” record is simulated only; no real charge was made.</p></header>
-    {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-    {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-    <div className="flex flex-wrap gap-2"><Input aria-label="Search registrations" placeholder="Search event or member" value={search} onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }} /><select aria-label="Filter registrations by status" className="h-10 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => { setLoading(true); setPage(1); setStatus(event.target.value); }}><option value="">All statuses</option>{["REGISTERED", "ATTENDED", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}</select></div>
-    <Card><CardContent className="divide-y p-5">{loading ? <p role="status">Loading registrations...</p> : items.length === 0 ? <p className="text-sm text-muted-foreground">No registrations found.</p> : items.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"><div><h2 className="font-semibold">{item.event_title}</h2><p className="text-sm text-muted-foreground">{item.full_name} · {new Date(item.start_at).toLocaleString()} · {item.location ?? "Location not specified"}</p><p className="mt-1 text-xs text-muted-foreground">Payment: {item.payment_status === "PAID" ? "SIMULATED (no real charge)" : item.payment_status}{item.payment_amount == null ? "" : ` · INR ${Number(item.payment_amount).toFixed(2)}`}{item.transaction_reference ? ` · ${item.transaction_reference}` : ""}</p></div><select aria-label={`Registration status for ${item.full_name}`} className="h-10 rounded-md border bg-background px-3 text-sm" value={item.status} onChange={(event) => void update(item.id, event.target.value as AdminRegistration["status"])}>{["REGISTERED", "ATTENDED", "CANCELLED"].map((value) => <option key={value}>{value}</option>)}</select></article>)}</CardContent></Card>
-    {!loading && totalPages > 1 && <div className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button><span className="text-sm">Page {page} of {totalPages}</span><Button variant="outline" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</Button></div>}
-  </section>;
+  if (!selectedEvent) {
+    return (
+      <section className="mx-auto max-w-6xl space-y-5">
+        <header>
+          <h1 className="text-2xl font-bold">Event Registrations</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Select an event to view registered participants, attendance details, and attendee contacts.
+          </p>
+        </header>
+        {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+        {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Input
+            aria-label="Search events"
+            placeholder="Search events by title or location..."
+            value={eventSearch}
+            onChange={(e) => setEventSearch(e.target.value)}
+          />
+        </div>
+        <Card>
+          <CardContent className="divide-y p-5">
+            {eventsLoading ? (
+              <p role="status" className="py-4 text-sm text-muted-foreground">Loading events...</p>
+            ) : events.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">No events found.</p>
+            ) : (
+              events.map((event) => (
+                <article
+                  key={event.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0 hover:bg-muted/30 px-3 rounded-lg transition-colors cursor-pointer"
+                  onClick={() => { setSelectedEvent(event); setPage(1); setSearch(""); setStatus(""); }}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-semibold text-base text-foreground hover:text-primary transition-colors">
+                        {event.title}
+                      </h2>
+                      <Badge variant="outline" className="text-xs">
+                        {event.status}
+                      </Badge>
+                      <Badge variant="secondary" className="text-xs bg-orange-100 text-orange-800 border-orange-200 font-semibold">
+                        {event.registered_count ?? 0} {event.registered_count === 1 ? "Registration" : "Registrations"}
+                        {event.capacity ? ` / ${event.capacity} Max` : ""}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      📅 {new Date(event.start_at).toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })}
+                      {event.location ? ` · 📍 ${event.location}` : ""}
+                    </p>
+                    {event.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-1 max-w-2xl">{event.description}</p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    className="bg-primary hover:bg-accent text-white font-medium"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEvent(event);
+                      setPage(1);
+                      setSearch("");
+                      setStatus("");
+                    }}
+                  >
+                    View Registrations ({event.registered_count ?? 0}) →
+                  </Button>
+                </article>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </section>
+    );
+  }
+
+  return (
+    <section className="mx-auto max-w-6xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mb-2 -ml-2 text-muted-foreground hover:text-foreground font-medium"
+            onClick={() => { setSelectedEvent(null); setItems([]); }}
+          >
+            ← Back to all events
+          </Button>
+          <h1 className="text-2xl font-bold">{selectedEvent.title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            📅 {new Date(selectedEvent.start_at).toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" })}
+            {selectedEvent.location ? ` · 📍 ${selectedEvent.location}` : ""}
+            {` · Total: ${selectedEvent.registered_count ?? items.length} registered`}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => { setSelectedEvent(null); setItems([]); }}>
+          Back to events
+        </Button>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+
+      <div className="flex flex-wrap gap-2">
+        <Input
+          aria-label="Search registrations"
+          placeholder="Search by attendee name, email, or phone..."
+          value={search}
+          onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }}
+        />
+      </div>
+
+      <Card>
+        <CardContent className="divide-y p-5">
+          {loading ? (
+            <p role="status" className="py-4 text-sm text-muted-foreground">Loading attendees...</p>
+          ) : items.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">No active registrations found for this event.</p>
+          ) : (
+            items.map((item) => (
+              <article key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-semibold text-base text-foreground">{item.full_name}</h2>
+                    <Badge
+                      variant="secondary"
+                      className="bg-green-100 text-green-800 border-green-200 font-medium text-xs"
+                    >
+                      ✓ {item.status === "ATTENDED" ? "Attended" : "Registered"}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    {item.email && <span>✉️ {item.email}</span>}
+                    {item.phone && <span>📞 {item.phone}</span>}
+                    {item.created_at && <span>📅 Registered {new Date(item.created_at).toLocaleDateString()}</span>}
+                  </div>
+                  {item.notes && <p className="text-xs text-foreground/80 mt-1">Note: {item.notes}</p>}
+                  <p className="text-[11px] text-muted-foreground">
+                    Payment: {item.payment_status === "PAID" ? "SIMULATED (no real charge)" : item.payment_status}
+                    {item.payment_amount == null ? "" : ` · INR ${Number(item.payment_amount).toFixed(2)}`}
+                    {item.transaction_reference ? ` · Ref: ${item.transaction_reference}` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-green-50 text-green-700 border border-green-200">
+                    Active Registration
+                  </span>
+                </div>
+              </article>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
+          <span className="text-sm">Page {page} of {totalPages}</span>
+          <Button variant="outline" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</Button>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function AdminAnalyticsPanel() {

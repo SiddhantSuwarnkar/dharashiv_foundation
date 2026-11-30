@@ -254,6 +254,14 @@ async function registerForEvent(pool, user, eventId, input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new HttpError(400, "invalid_registration", "Registration details must be an object.");
   }
+  const fullName = input.fullName ? requiredText(input.fullName, "fullName", 150) : null;
+  const email = input.email ? requiredText(input.email, "email", 255) : null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, "invalid_email", "Enter a valid email address.");
+  }
+  const phone = input.phone ? optionalText(input.phone, "phone", 20) : null;
+  const notes = input.notes ? optionalText(input.notes, "notes", 2000) : null;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -286,15 +294,29 @@ async function registerForEvent(pool, user, eventId, input = {}) {
     if (event.capacity !== null && activeRegistrations.rows[0].count >= event.capacity) {
       throw new HttpError(409, "event_full", "This event has reached its registration capacity.");
     }
+
+    const { rows: profileRows } = await client.query(
+      "SELECT full_name, email, whatsapp_mobile FROM profiles WHERE id=$1",
+      [user.localUserId]
+    );
+    const attendeeName = fullName || profileRows[0]?.full_name || "Member";
+    const attendeeEmail = email || profileRows[0]?.email || "";
+    const attendeePhone = phone || profileRows[0]?.whatsapp_mobile || null;
+
     const paymentStatus = event.is_paid ? "PAID" : "NOT_REQUIRED";
     const { rows } = await client.query(
-      `INSERT INTO event_registrations (event_id,user_id,status,payment_status)
-       VALUES ($1,$2,'REGISTERED',$3)
+      `INSERT INTO event_registrations (event_id,user_id,status,payment_status,full_name,email,phone,notes)
+       VALUES ($1,$2,'REGISTERED',$3,$4,$5,$6,$7)
        ON CONFLICT (event_id,user_id) DO UPDATE SET status='REGISTERED',
-         payment_status=EXCLUDED.payment_status,updated_at=NOW()
+         payment_status=EXCLUDED.payment_status,
+         full_name=EXCLUDED.full_name,
+         email=EXCLUDED.email,
+         phone=EXCLUDED.phone,
+         notes=EXCLUDED.notes,
+         updated_at=NOW()
        WHERE event_registrations.status='CANCELLED'
-       RETURNING id,event_id,user_id,status,payment_status,created_at,updated_at`,
-      [event.id, user.localUserId, paymentStatus]
+       RETURNING id,event_id,user_id,status,payment_status,full_name,email,phone,notes,created_at,updated_at`,
+      [event.id, user.localUserId, paymentStatus, attendeeName, attendeeEmail, attendeePhone, notes]
     );
     if (!rows[0]) throw new HttpError(409, "already_registered", "You are already registered for this event.");
     let payment = null;
@@ -356,19 +378,29 @@ async function listRegistrations(pool, user, query, eventId) {
   }, "created_at");
   const clauses = [];
   const values = [];
-  if (user.role !== "SYSTEM_ADMIN") { values.push(user.localUserId); clauses.push(`er.user_id=$${values.length}`); }
+  if (user.role !== "SYSTEM_ADMIN") {
+    values.push(user.localUserId);
+    clauses.push(`er.user_id=$${values.length}`);
+  } else {
+    clauses.push("er.status != 'CANCELLED'");
+  }
   if (eventId) { values.push(uuid(eventId, "eventId")); clauses.push(`er.event_id=$${values.length}`); }
   if (status) { values.push(status); clauses.push(`er.status=$${values.length}`); }
   if (search) {
     values.push(`%${search}%`);
     clauses.push(`(e.title ILIKE $${values.length} OR p.full_name ILIKE $${values.length}
-      OR p.email ILIKE $${values.length})`);
+      OR er.full_name ILIKE $${values.length} OR p.email ILIKE $${values.length}
+      OR er.email ILIKE $${values.length} OR er.phone ILIKE $${values.length})`);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   const [records, count] = await Promise.all([
     pool.query(
       `SELECT er.id,er.event_id,er.user_id,er.status,er.created_at,er.updated_at,
-              e.title AS event_title,e.start_at,e.location,p.full_name,
+              e.title AS event_title,e.start_at,e.location,
+              COALESCE(er.full_name, p.full_name) AS full_name,
+              COALESCE(er.email, p.email) AS email,
+              COALESCE(er.phone, p.whatsapp_mobile) AS phone,
+              er.notes,
               er.payment_status,
               (SELECT t.transaction_reference FROM event_payment_transactions t
                 WHERE t.registration_id=er.id ORDER BY t.created_at DESC LIMIT 1) AS transaction_reference,
@@ -390,6 +422,9 @@ async function listRegistrations(pool, user, query, eventId) {
 }
 
 async function updateRegistration(pool, registrationId, status) {
+  if (status === "CANCELLED") {
+    throw new HttpError(403, "admin_cancel_forbidden", "Administrators cannot cancel member registrations. Only the member can manage their registration.");
+  }
   if (!registrationStatuses.has(status)) throw new HttpError(400, "invalid_status", "Select a valid registration status.");
   const client = await pool.connect();
   try {

@@ -1,7 +1,12 @@
 "use client";
 
-import { UnavailableFeature } from "@/components/shared/UnavailableFeature";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function AdminNetworkPage() {
-  return <UnavailableFeature title="Connections are outside V1" description="Networking and connection management are outside the agreed V1 scope. No sample connection data is shown." returnHref="/admin" />;
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/admin/members");
+  }, [router]);
+  return null;
 }

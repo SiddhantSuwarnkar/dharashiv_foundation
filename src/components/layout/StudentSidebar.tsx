@@ -47,7 +47,6 @@ export function StudentSidebar({ isOpen, setIsOpen }: SidebarProps) {
   ];
 
   const studentNav = [
-    { href: "/student/network", label: "My Network", icon: <Users className="w-5 h-5" /> },
     { href: "/student/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
     { href: "/student/announcements", label: "Announcements", icon: <Megaphone className="w-5 h-5" /> },
     { href: "/student/notifications", label: "Notifications", icon: <Bell className="w-5 h-5" /> },

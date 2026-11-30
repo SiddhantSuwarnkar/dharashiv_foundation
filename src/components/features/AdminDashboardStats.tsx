@@ -33,7 +33,6 @@ export function AdminDashboardStats() {
   const cards = stats ? [
     { title: "Total members", value: stats.members.total, icon: <Users className="h-5 w-5" /> },
     { title: "Active members", value: stats.members.ACTIVE, icon: <UserCheck className="h-5 w-5" /> },
-    { title: "Pending members", value: stats.members.PENDING, icon: <UserCheck className="h-5 w-5" /> },
     { title: "Suspended members", value: stats.members.SUSPENDED, icon: <Users className="h-5 w-5" /> },
     { title: "Rejected members", value: stats.members.REJECTED, icon: <Users className="h-5 w-5" /> },
     { title: "Open jobs", value: stats.jobs.OPEN, icon: <Briefcase className="h-5 w-5" /> },

@@ -42,6 +42,12 @@ export interface ApiJobApplication {
   applicant_id: string;
   full_name: string;
   email: string;
+  phone?: string | null;
+  college?: string | null;
+  pass_out_year?: string | null;
+  qualification?: string | null;
+  skills?: string | null;
+  experience_level?: string | null;
   resume_link: string;
   cover_letter: string;
   status: "APPLIED" | "UNDER_REVIEW" | "SHORTLISTED" | "REJECTED" | "HIRED" | "WITHDRAWN";

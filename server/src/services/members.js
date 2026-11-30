@@ -88,9 +88,10 @@ async function listPublicMembers(pool, requesterId, query) {
   const category = categoryFilter(query.registrationCategory);
   const professionalCategory = queryText(query, "professionalCategory");
   const location = queryText(query, "location");
+  const includeSelf = query?.includeSelf === "true" || query?.includeSelf === true;
   const clauses = [
-    "u.id <> $1",
-    "u.role='GENERAL_MEMBER'",
+    includeSelf ? "1=1" : "u.id <> $1",
+    "(u.role='GENERAL_MEMBER' OR u.role='SYSTEM_ADMIN')",
     "u.status='ACTIVE'",
     "p.profile_visibility->>'profile' = 'true'",
   ];
@@ -140,7 +141,7 @@ async function getPublicMember(pool, requesterId, memberId) {
   const target = uuid(memberId, "memberId");
   const { rows } = await pool.query(
     `${publicMemberSelect}
-      WHERE u.id=$2 AND u.role='GENERAL_MEMBER' AND u.status='ACTIVE'
+      WHERE u.id=$2 AND (u.role='GENERAL_MEMBER' OR u.role='SYSTEM_ADMIN') AND u.status='ACTIVE'
         AND p.profile_visibility->>'profile' = 'true'`,
     [requester, target]
   );

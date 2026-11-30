@@ -12,9 +12,7 @@ const adminNavigation = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/discover", label: "Discover" },
   { href: "/admin/members", label: "Members" },
-  { href: "/admin/pending", label: "Pending Approvals" },
   { href: "/admin/categories", label: "Categories" },
-  { href: "/admin/network", label: "My Network" },
   { href: "/admin/events", label: "Events" },
   { href: "/admin/jobs", label: "Jobs/Vacancies" },
   { href: "/admin/applications", label: "Applications" },
@@ -62,7 +60,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       );
     }
-    return null; 
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    ); 
   }
 
   return (

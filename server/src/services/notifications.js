@@ -15,7 +15,8 @@ async function notifyActiveMembers(client, title, body, type, entityType, entity
   await client.query(
     `INSERT INTO notifications (user_id, title, body, notification_type, entity_type, entity_id)
      SELECT id, $1, $2, $3, $4, $5 FROM users
-      WHERE role = 'GENERAL_MEMBER' AND status = 'ACTIVE'`,
+      WHERE (role = 'GENERAL_MEMBER' AND status = 'ACTIVE')
+         OR (role = 'SYSTEM_ADMIN' AND status = 'ACTIVE')`,
     [title, body, type, entityType, entityId]
   );
 }

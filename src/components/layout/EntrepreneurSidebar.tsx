@@ -47,7 +47,6 @@ export function EntrepreneurSidebar({ isOpen, setIsOpen }: SidebarProps) {
   ];
 
   const networkNav = [
-    { href: "/dashboard/network", label: "My Network", icon: <Users className="w-5 h-5" /> },
     { href: "/dashboard/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
     { href: "/dashboard/jobs", label: "Jobs/Vacancies", icon: <Briefcase className="w-5 h-5" /> },
   ];

@@ -36,7 +36,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [authError, authLoading, currentUser, profileCompletionRequired, router, pathname]);
 
   if (authLoading || profileCompletionRequired || !currentUser) {
-    return null; // or a loading spinner
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
   }
 
   const isAdmin = currentUser.applicationRole === "SYSTEM_ADMIN";

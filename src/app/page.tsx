@@ -151,7 +151,7 @@ function RootsSection() {
   const y3 = useTransform(scrollYProgress, [0, 1], ["0px", shouldDisableParallax ? "0px" : "-15px"]);
 
   return (
-    <section ref={ref} className="py-16 bg-muted overflow-hidden">
+    <section id="about" ref={ref} className="py-16 bg-muted overflow-hidden">
       <div className="container px-4 md:px-6 lg:px-8 mx-auto">
         <motion.div 
           initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-100px" }} variants={staggerContainer}
@@ -215,7 +215,7 @@ function ConnectionSection() {
   };
 
   return (
-    <section className="relative py-16 bg-slate-50 overflow-hidden" ref={ref}>
+    <section id="how-it-works" className="relative py-16 bg-slate-50 overflow-hidden" ref={ref}>
       {/* Background Image */}
       <div 
         className="absolute inset-0 z-0 opacity-15"
@@ -385,19 +385,46 @@ export default function LandingPage() {
             <motion.div initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-100px" }} variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } }}>
               <div className="flex flex-col md:flex-row items-end justify-between mb-16 gap-6">
                 <motion.div variants={fadeInUp} className="max-w-2xl">
-                  <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-6 text-foreground">A community rooted in Dharashiv.</h2>
-                  <p className="text-xl text-muted-foreground font-medium">Public member profiles are not part of V1. Join to access the jobs, events and announcements available to active members.</p>
+                  <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-6 text-foreground">Meet the people in your community.</h2>
+                  <p className="text-xl text-muted-foreground font-medium">Discover entrepreneurs, professionals and businesses connected to Dharashiv.</p>
                 </motion.div>
                 <motion.div variants={fadeInUp}>
                   <Button size="lg" className="bg-white text-foreground border border-border hover:border-primary hover:text-primary transition-all rounded-full px-8 h-14 shadow-sm" asChild>
-                    <Link href="/register">Join the Community</Link>
+                    <Link href="/login">Explore the Community</Link>
                   </Button>
                 </motion.div>
               </div>
               
-              <motion.div variants={fadeInUp} className="rounded-3xl border border-border bg-white/90 p-8 text-center shadow-sm">
-                <p className="text-muted-foreground">A public member directory is unavailable in V1. Member profiles remain private.</p>
-              </motion.div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+                {[
+                  { name: "Pradeep Joshi", designation: "Self Employed", companyName: "Joshi Trading Co.", category: "Retail & Trading", location: "Pune, Maharashtra", initials: "PJ" },
+                  { name: "Nilesh Landage", designation: "Advocate", companyName: "Landage & Associates Law", category: "Professional Services", location: "Dharashiv, Maharashtra", initials: "NL" },
+                  { name: "Arjun Sutar", designation: "Student / Developer", companyName: "Vishwakarma Institute of Technology", category: "Technology & IT", location: "Pune, Maharashtra", initials: "AS" },
+                  { name: "Sneha Kulkarni", designation: "Founder & Director", companyName: "Dharashiv Agri Biotech", category: "Agriculture & Allied", location: "Tuljapur, Maharashtra", initials: "SK" },
+                ].map((item, idx) => (
+                  <motion.div key={idx} variants={fadeInUp} className="bg-white/90 backdrop-blur-sm rounded-3xl overflow-hidden border border-border hover:shadow-xl hover:border-primary/40 transition-all duration-300 group flex flex-col relative z-20">
+                    <div className="p-7 flex flex-col h-full">
+                      <div className="flex items-center space-x-4 mb-6">
+                        <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-lg border-2 border-primary/20 shadow-inner flex-shrink-0">
+                          {item.initials}
+                        </div>
+                        <div className="overflow-hidden">
+                          <h3 className="font-bold text-foreground text-lg group-hover:text-primary transition-colors line-clamp-1">{item.name}</h3>
+                          <p className="text-sm text-muted-foreground font-medium line-clamp-1">{item.designation}</p>
+                        </div>
+                      </div>
+                      <div className="mb-6 space-y-1">
+                        <p className="font-bold text-foreground line-clamp-2 min-h-[3rem] leading-snug">{item.companyName}</p>
+                        <p className="text-sm text-primary font-medium line-clamp-1">{item.category}</p>
+                      </div>
+                      <div className="mt-auto pt-4 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
+                        <span>📍 {item.location}</span>
+                        <Link href="/login" className="text-primary font-semibold hover:underline">Connect →</Link>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
             </motion.div>
           </div>
         </section>
@@ -469,14 +496,17 @@ export default function LandingPage() {
 
               <motion.div variants={fadeInUp} className="relative z-10">
                 <div className="inline-block px-4 py-1.5 rounded-full bg-white/20 text-white text-sm font-bold uppercase tracking-wider mb-6 border border-white/30 backdrop-blur-sm shadow-sm">
-                  V1 Scope
+                  Student Initiative
                 </div>
                 <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-6 text-white drop-shadow-md">
-                  Opportunities for Students
+                  For Students of Dharashiv
                 </h2>
                 <p className="text-xl md:text-2xl text-white/95 mb-10 max-w-3xl mx-auto leading-relaxed font-medium drop-shadow-sm">
-                  Job and event opportunities are available to active members. Student idea submissions are postponed beyond V1.
+                  Have a business idea, startup idea, social initiative or innovative project? Share it with the Dharashiv Foundation.
                 </p>
+                <Button size="lg" className="bg-primary text-white hover:bg-primary/90 text-lg font-bold px-10 h-16 rounded-full shadow-[0_0_30px_rgba(249,115,22,0.3)] transition-transform hover:scale-105 border border-primary/50" asChild>
+                  <Link href="/login?redirect=/student/idea-submission">Submit Your Idea</Link>
+                </Button>
               </motion.div>
             </motion.div>
           </div>

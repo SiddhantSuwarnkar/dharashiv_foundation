@@ -49,9 +49,14 @@ async function listMembers(pool, query) {
     pool.query(
       `SELECT u.id,u.role,u.status,u.created_at,p.full_name,p.email,p.registration_category,
               p.village,p.taluka,p.district,p.current_city,p.whatsapp_mobile,
+              bc.name AS business_category,
+              bp.business_name,
               (SELECT f.id FROM files f WHERE f.entity_type='PROFILE_IMAGE' AND f.entity_id=p.id
                ORDER BY f.created_at DESC LIMIT 1) AS profile_image_file_id
-         FROM users u JOIN profiles p ON p.id=u.id ${where}
+         FROM users u JOIN profiles p ON p.id=u.id
+         LEFT JOIN business_profiles bp ON bp.user_id=u.id
+         LEFT JOIN business_categories bc ON bc.id=bp.category_id
+         ${where}
         ORDER BY ${ordering.column} ${ordering.direction},u.id ASC
         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, limit, offset]
@@ -336,8 +341,14 @@ async function listBusinessCategories(pool, query = {}) {
   const where = search ? (values.push(`%${search}%`), `WHERE c.name ILIKE $1`) : "";
   const [records, count] = await Promise.all([
     pool.query(
-      `SELECT c.id,c.name,c.created_at,c.updated_at,COUNT(bp.id)::int AS business_profiles_count
-         FROM business_categories c LEFT JOIN business_profiles bp ON bp.category_id=c.id
+      `SELECT c.id,c.name,c.created_at,c.updated_at,
+              COUNT(DISTINCT u.id)::int AS business_profiles_count
+         FROM business_categories c
+         LEFT JOIN (
+           users u
+           JOIN profiles p ON p.id = u.id
+           LEFT JOIN business_profiles bp ON bp.user_id = u.id
+         ) ON (bp.category_id = c.id OR LOWER(p.registration_category) = LOWER(c.name))
         ${where} GROUP BY c.id
         ORDER BY ${ordering.column} ${ordering.direction},c.id ASC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, limit, offset]

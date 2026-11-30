@@ -4,7 +4,18 @@ import { useAppContext } from "@/context/AppContext";
 import { Star, Briefcase, Users, Calendar, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export function ActivityTicker() {
+export interface ActivityTickerProps {
+  counts?: {
+    peopleYouMayKnow?: number;
+    newOpportunities?: number;
+    newJobsCount?: number;
+    cityEvents?: number;
+    localMembers?: number;
+    locationName?: string;
+  };
+}
+
+export function ActivityTicker({ counts }: ActivityTickerProps = {}) {
   const { currentUser, entrepreneurs, connections, jobs, events } = useAppContext();
   const [mounted, setMounted] = useState(false);
 
@@ -12,29 +23,33 @@ export function ActivityTicker() {
     setMounted(true);
   }, []);
 
-  if (!mounted || !currentUser) return null;
+  if (!mounted) return null;
 
-  const currentProfile = entrepreneurs.find(e => e.id === currentUser.id);
-  const location = currentProfile?.location || "";
-  const baseLocation = location.split(",")[0].trim();
+  const currentProfile = entrepreneurs.find(e => e.id === currentUser?.id);
+  const location = counts?.locationName || currentProfile?.location || "";
+  const baseLocation = location.split(",")[0].trim() || "Pune";
 
   // 1. People you may know: active members excluding self and existing connections
   const connectedIds = connections
-    .filter(c => c.requesterId === currentUser.id || c.recipientId === currentUser.id)
+    .filter(c => c.requesterId === currentUser?.id || c.recipientId === currentUser?.id)
     .flatMap(c => [c.requesterId, c.recipientId]);
-  const peopleYouMayKnow = entrepreneurs.filter(e => e.id !== currentUser.id && !connectedIds.includes(e.id) && e.status === "Active").length;
+  const defaultPeople = entrepreneurs.filter(e => e.id !== currentUser?.id && !connectedIds.includes(e.id) && e.status === "Active").length;
+  const peopleYouMayKnow = counts?.peopleYouMayKnow !== undefined ? counts.peopleYouMayKnow : defaultPeople;
 
   // 2. New Jobs
-  const newJobsCount = jobs.filter(j => j.status === "Open").length;
+  const defaultJobs = jobs.filter(j => j.status === "Open").length;
+  const newJobsCount = counts?.newJobsCount !== undefined ? counts.newJobsCount : defaultJobs;
 
   // 3. Upcoming events in city
-  const cityEvents = events.filter(e => e.location?.toLowerCase().includes(baseLocation.toLowerCase())).length;
+  const defaultEvents = events.filter(e => e.location?.toLowerCase().includes(baseLocation.toLowerCase())).length;
+  const cityEvents = counts?.cityEvents !== undefined ? counts.cityEvents : defaultEvents;
 
   // 4. New members from location
-  const localMembers = entrepreneurs.filter(e => e.id !== currentUser.id && e.location?.includes(baseLocation) && e.status === "Active").length;
+  const defaultLocal = entrepreneurs.filter(e => e.id !== currentUser?.id && e.location?.includes(baseLocation) && e.status === "Active").length;
+  const localMembers = counts?.localMembers !== undefined ? counts.localMembers : defaultLocal;
 
   // 5. Total opportunities (jobs + events in city)
-  const newOpportunities = newJobsCount + cityEvents;
+  const newOpportunities = counts?.newOpportunities !== undefined ? counts.newOpportunities : (newJobsCount + cityEvents);
 
   return (
     <div className="w-full bg-white/60 backdrop-blur-md border border-black/10 rounded-xl overflow-hidden shadow-sm flex items-center h-12 relative my-6">
