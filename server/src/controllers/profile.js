@@ -4,7 +4,9 @@ const {
   getProfile,
   listBusinessCategories,
   replaceProfileImage,
+  replaceProfileResume,
   updateProfile,
+  deleteProfileResume,
 } = require("../services/profile");
 
 async function me(req, res) {
@@ -31,16 +33,35 @@ async function removeProfileImage(req, res) {
   return res.status(204).end();
 }
 
+async function uploadProfileResume(req, res) {
+  const result = await replaceProfileResume(req.app.locals.databasePool, req.user.localUserId, req.file);
+  return res.status(201).json({ data: result });
+}
+
+async function removeProfileResume(req, res) {
+  await deleteProfileResume(req.app.locals.databasePool, req.user.localUserId);
+  return res.status(204).end();
+}
+
 async function getFile(req, res) {
   const file = await getAuthorizedFile(req.app.locals.databasePool, req.user, req.params.fileId);
   res.set({
     "Content-Type": file.mime_type || "application/octet-stream",
     "Content-Length": String(file.content.length),
-    "Content-Disposition": `inline; filename="${encodeURIComponent(file.original_name)}"`,
+    "Content-Disposition": `${file.entity_type === "JOB_APPLICATION_RESUME" || file.entity_type === "MEMBER_RESUME" ? "attachment" : "inline"}; filename="${encodeURIComponent(file.original_name)}"`,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   });
   return res.send(file.content);
 }
 
-module.exports = { businessCategories, getFile, me, removeProfileImage, updateMe, uploadProfileImage };
+module.exports = {
+  businessCategories,
+  getFile,
+  me,
+  removeProfileImage,
+  removeProfileResume,
+  updateMe,
+  uploadProfileImage,
+  uploadProfileResume,
+};

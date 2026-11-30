@@ -6,12 +6,16 @@ import { Check, Clock3, Search, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { MemberIdentityLink } from "@/components/features/MemberIdentityLink";
 import { apiRequest } from "@/lib/api";
-import type { ApiData, ApiDiscoverMember, ApiPage } from "@/types/api";
+import type { ApiData, ApiPage, ApiPublicMember } from "@/types/api";
 
 export function MemberDiscoveryPanel() {
-  const [members, setMembers] = useState<ApiDiscoverMember[]>([]);
+  const [members, setMembers] = useState<ApiPublicMember[]>([]);
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [profession, setProfession] = useState("");
+  const [location, setLocation] = useState("");
   const [loading, setLoading] = useState(true);
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,15 +23,21 @@ export function MemberDiscoveryPanel() {
 
   const loadMembers = useCallback(async () => {
     const query = new URLSearchParams({ page: "1", limit: "50", search });
-    const result = await apiRequest<ApiPage<ApiDiscoverMember>>(`/api/connections/members?${query}`);
+    if (category) query.set("registrationCategory", category);
+    if (profession) query.set("professionalCategory", profession);
+    if (location) query.set("location", location);
+    const result = await apiRequest<ApiPage<ApiPublicMember>>(`/api/members?${query}`);
     setMembers(result.data);
     setError(null);
-  }, [search]);
+  }, [category, location, profession, search]);
 
   useEffect(() => {
     let active = true;
     const query = new URLSearchParams({ page: "1", limit: "50", search });
-    apiRequest<ApiPage<ApiDiscoverMember>>(`/api/connections/members?${query}`)
+    if (category) query.set("registrationCategory", category);
+    if (profession) query.set("professionalCategory", profession);
+    if (location) query.set("location", location);
+    apiRequest<ApiPage<ApiPublicMember>>(`/api/members?${query}`)
       .then((result) => {
         if (active) {
           setMembers(result.data);
@@ -39,9 +49,9 @@ export function MemberDiscoveryPanel() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [search]);
+  }, [category, location, profession, search]);
 
-  async function sendRequest(member: ApiDiscoverMember) {
+  async function sendRequest(member: ApiPublicMember) {
     setSendingTo(member.member_id);
     setError(null);
     setNotice(null);
@@ -75,20 +85,16 @@ export function MemberDiscoveryPanel() {
         <p className="mt-1 text-sm text-muted-foreground">Find active members and build your Dharashiv community network.</p>
       </header>
 
-      <div className="relative max-w-xl">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          aria-label="Search members by name"
-          className="pl-9"
-          placeholder="Search members by name"
-          value={search}
-          maxLength={100}
-          onChange={(event) => {
-            setLoading(true);
-            setError(null);
-            setSearch(event.target.value);
-          }}
-        />
+      <div className="grid gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative sm:col-span-2 lg:col-span-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Search members by name" className="pl-9" placeholder="Search names" value={search} maxLength={100} onChange={(event) => { setLoading(true); setError(null); setSearch(event.target.value); }} />
+        </div>
+        <select aria-label="Filter by professional category" className="h-10 rounded-md border bg-background px-3 text-sm" value={category} onChange={(event) => { setLoading(true); setCategory(event.target.value); }}>
+          <option value="">All categories</option><option value="student">Student</option><option value="professional">Working professional</option><option value="business">Business owner</option><option value="freelancer">Freelancer</option><option value="government">Government service</option><option value="other">Other</option>
+        </select>
+        <Input aria-label="Filter by profession, industry, or skills" placeholder="Profession, industry, or skills" value={profession} maxLength={100} onChange={(event) => { setLoading(true); setProfession(event.target.value); }} />
+        <Input aria-label="Filter by location" placeholder="City or district" value={location} maxLength={100} onChange={(event) => { setLoading(true); setLocation(event.target.value); }} />
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
@@ -107,15 +113,18 @@ export function MemberDiscoveryPanel() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {members.map((member) => (
-            <Card key={member.member_id}>
-              <CardContent className="flex items-center justify-between gap-4 p-5">
-                <div className="min-w-0">
-                  <h2 className="truncate font-semibold">{member.full_name}</h2>
+            <Card key={member.member_id} className="border-orange-100/80 shadow-sm">
+              <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
+                <MemberIdentityLink memberId={member.member_id} name={member.full_name} />
+                <div className="w-full pl-15 text-xs text-muted-foreground">
+                  <span className="capitalize">{member.registration_category}</span>
+                  {(member.current_city || member.district) && ` · ${[member.current_city, member.district].filter(Boolean).join(", ")}`}
+                  {member.professional_profile?.designation && ` · ${member.professional_profile.designation}`}
                 </div>
                 {member.connection_status === "CONNECTED" ? (
-                  <Button variant="outline" size="sm" disabled><Check className="mr-2 h-4 w-4" />Connected</Button>
+                  <Button variant="outline" size="sm" asChild><Link href="/member/network"><Check className="mr-2 h-4 w-4" />Connected</Link></Button>
                 ) : member.connection_status === "OUTGOING_PENDING" ? (
-                  <Button variant="outline" size="sm" disabled><Clock3 className="mr-2 h-4 w-4" />Request sent</Button>
+                  <Button variant="outline" size="sm" asChild><Link href="/member/network"><Clock3 className="mr-2 h-4 w-4" />Request sent</Link></Button>
                 ) : member.connection_status === "INCOMING_PENDING" ? (
                   <Button variant="outline" size="sm" asChild><Link href="/member/network">Respond</Link></Button>
                 ) : (

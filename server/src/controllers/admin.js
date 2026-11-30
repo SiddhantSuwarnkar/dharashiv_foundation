@@ -1,4 +1,6 @@
 const service = require("../services/admin");
+const jobs = require("../services/jobs");
+const events = require("../services/events");
 const pool = (req) => req.app.locals.databasePool;
 
 async function members(req, res) {
@@ -17,6 +19,24 @@ async function memberDetails(req, res) {
 }
 async function dashboard(req, res) {
   res.json({ data: await service.dashboardStats(pool(req)) });
+}
+async function analytics(req, res) {
+  res.json({ data: await service.memberAnalytics(pool(req), req.query) });
+}
+async function promoteMember(req, res) {
+  res.json({ data: await service.promoteMember(pool(req), req.params.memberId, req.user.localUserId) });
+}
+async function roleChanges(req, res) {
+  res.json(await service.listRoleChanges(pool(req), req.query));
+}
+async function registrations(req, res) {
+  res.json(await events.listRegistrations(pool(req), req.user, req.query, req.query.eventId));
+}
+async function applications(req, res) {
+  res.json(await jobs.listApplications(pool(req), req.user, req.query));
+}
+async function applicationHistory(req, res) {
+  res.json({ data: await jobs.listApplicationHistory(pool(req), req.params.applicationId) });
 }
 async function categories(req, res) {
   res.json(await service.listBusinessCategories(pool(req), req.query));
@@ -40,5 +60,11 @@ module.exports = {
   memberDetails,
   members,
   memberStatus,
+  analytics,
+  promoteMember,
+  applications,
+  applicationHistory,
+  roleChanges,
+  registrations,
   updateCategory,
 };

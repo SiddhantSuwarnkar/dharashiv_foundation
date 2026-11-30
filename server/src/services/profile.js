@@ -21,6 +21,7 @@ const profileColumns = {
   whatsappMobile: ["whatsapp_mobile", 20],
   callingMobile: ["calling_mobile", 20],
 };
+const profileVisibilityFields = new Set(["profile", "email", "phone", "professional", "education"]);
 
 function validateDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -38,7 +39,8 @@ async function getProfile(databasePool, userId) {
     `SELECT p.id, p.registration_category, p.full_name, p.village, p.taluka,
             p.district, p.current_city,
             TO_CHAR(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
-            p.gender, p.whatsapp_mobile, p.calling_mobile, p.email,
+            p.gender, p.whatsapp_mobile, p.calling_mobile, p.email, p.biography, p.interests,
+            p.profile_visibility, p.resume_file_id,
             p.profile_completion_percent, p.created_at, p.updated_at,
             (SELECT f.id FROM files f
               WHERE f.entity_type = 'PROFILE_IMAGE' AND f.entity_id = p.id
@@ -49,6 +51,7 @@ async function getProfile(databasePool, userId) {
             pp.experience, pp.skills, pp.profile_completion_percent AS professional_completion,
             bp.id AS business_profile_id, bp.category_id,
             bc.name AS business_category, bp.business_type, bp.business_name,
+            bp.business_description, bp.website,
             bp.profile_completion_percent AS business_completion
        FROM profiles p
        LEFT JOIN student_profiles sp ON sp.user_id = p.id
@@ -63,7 +66,8 @@ async function getProfile(databasePool, userId) {
   const {
     college_institution, course_degree, branch_department, class_year, student_completion,
     designation, organization, professional_category, experience, skills, professional_completion,
-    business_profile_id, category_id, business_category, business_type, business_name, business_completion,
+    business_profile_id, category_id, business_category, business_type, business_name,
+    business_description, website, business_completion,
     ...profile
   } = row;
   return {
@@ -81,6 +85,8 @@ async function getProfile(databasePool, userId) {
           category_name: business_category,
           business_type,
           business_name,
+          business_description,
+          website,
           profile_completion_percent: business_completion,
         }
       : null,
@@ -117,6 +123,26 @@ async function updateProfile(databasePool, userId, input) {
     if (Object.hasOwn(input, "dateOfBirth")) {
       values.push(validateDate(input.dateOfBirth));
       updates.push(`date_of_birth = $${values.length}`);
+    }
+    for (const [key, column, max] of [
+      ["biography", "biography", 5000],
+      ["interests", "interests", 2000],
+    ]) {
+      if (Object.hasOwn(input, key)) {
+        values.push(optionalText(input[key], key, max));
+        updates.push(`${column} = $${values.length}`);
+      }
+    }
+    if (Object.hasOwn(input, "profileVisibility")) {
+      const requested = input.profileVisibility;
+      if (!requested || typeof requested !== "object" || Array.isArray(requested) ||
+          Object.keys(requested).some((key) => !profileVisibilityFields.has(key)) ||
+          Object.values(requested).some((value) => typeof value !== "boolean")) {
+        throw new HttpError(400, "invalid_profile_visibility", "Profile visibility settings must contain supported boolean values.");
+      }
+      const profileVisibility = { ...current.profile_visibility, ...requested };
+      values.push(JSON.stringify(profileVisibility));
+      updates.push(`profile_visibility = $${values.length}::jsonb`);
     }
     if (Object.hasOwn(input, "registrationCategory") &&
         !["business", "student", "professional", "government", "freelancer", "other"].includes(input.registrationCategory)) {
@@ -197,15 +223,22 @@ async function updateProfile(databasePool, userId, input) {
         const categoryId = uuid(business.categoryId, "categoryId");
         const businessType = optionalText(business.businessType, "businessType", 150);
         const businessName = optionalText(business.businessName, "businessName", 255);
+        const businessDescription = optionalText(business.businessDescription, "businessDescription", 5000);
+        const website = optionalText(business.website, "website", 2000);
+        if (website && !/^https:\/\//i.test(website)) {
+          throw new HttpError(400, "invalid_website", "Business website must use HTTPS.");
+        }
         const exists = await client.query("SELECT 1 FROM business_categories WHERE id = $1", [categoryId]);
         if (!exists.rowCount) throw new HttpError(400, "invalid_category", "The selected business category does not exist.");
         await client.query(
-          `INSERT INTO business_profiles (user_id, category_id, business_type, business_name)
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO business_profiles
+             (user_id, category_id, business_type, business_name, business_description, website)
+           VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (user_id) DO UPDATE SET category_id = EXCLUDED.category_id,
              business_type = EXCLUDED.business_type, business_name = EXCLUDED.business_name,
+             business_description = EXCLUDED.business_description, website = EXCLUDED.website,
              updated_at = NOW()`,
-          [userId, categoryId, businessType, businessName]
+          [userId, categoryId, businessType, businessName, businessDescription, website]
         );
       }
     }
@@ -322,6 +355,109 @@ async function deleteProfileImage(databasePool, userId, fileId) {
   }
 }
 
+async function replaceProfileResume(databasePool, userId, file) {
+  const saved = await writeUpload(file, "job-resume");
+  const client = await databasePool.connect();
+  let oldFile = null;
+  let stagedOldFile = null;
+  let newFileId;
+  try {
+    await client.query("BEGIN");
+    const { rows: profileRows } = await client.query(
+      "SELECT resume_file_id FROM profiles WHERE id=$1 FOR UPDATE",
+      [userId]
+    );
+    if (!profileRows[0]) throw new HttpError(404, "profile_not_found", "Application profile not found.");
+    if (profileRows[0].resume_file_id) {
+      const { rows } = await client.query(
+        "SELECT id,storage_path FROM files WHERE id=$1 FOR UPDATE",
+        [profileRows[0].resume_file_id]
+      );
+      oldFile = rows[0] ?? null;
+    }
+    const { rows: inserted } = await client.query(
+      `INSERT INTO files (uploaded_by,storage_path,original_name,mime_type,size_bytes,entity_type,entity_id)
+       VALUES ($1,$2,$3,$4,$5,'MEMBER_RESUME',$1) RETURNING id`,
+      [userId, saved.storagePath, saved.originalName, saved.mimeType, saved.sizeBytes]
+    );
+    newFileId = inserted[0].id;
+    await client.query("UPDATE profiles SET resume_file_id=$1,updated_at=NOW() WHERE id=$2", [newFileId, userId]);
+    if (oldFile) {
+      const { rowCount } = await client.query(
+        "SELECT 1 FROM job_applications WHERE resume_file_id=$1 LIMIT 1",
+        [oldFile.id]
+      );
+      if (!rowCount) {
+        stagedOldFile = await stageStoredFile(oldFile.storage_path);
+        await client.query("DELETE FROM files WHERE id=$1", [oldFile.id]);
+      }
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("Profile resume replacement rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    try { await restoreStagedFile(stagedOldFile); }
+    catch (restoreError) {
+      console.error("Could not restore a replaced profile resume.", { code: restoreError.code || "unknown" });
+    }
+    try { await removeStoredFile(saved.storagePath); }
+    catch (cleanupError) {
+      console.error("Could not clean up an uncommitted profile resume.", { code: cleanupError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+  try { await purgeStagedFile(stagedOldFile); }
+  catch (cleanupError) {
+    console.error("Could not purge a replaced profile resume.", { code: cleanupError.code || "unknown" });
+  }
+  return { fileId: newFileId };
+}
+
+async function deleteProfileResume(databasePool, userId) {
+  const client = await databasePool.connect();
+  let staged = null;
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT f.id,f.storage_path
+         FROM profiles p JOIN files f ON f.id=p.resume_file_id
+        WHERE p.id=$1 FOR UPDATE OF p,f`,
+      [userId]
+    );
+    if (!rows[0]) throw new HttpError(404, "resume_not_found", "Profile resume not found.");
+    await client.query("UPDATE profiles SET resume_file_id=NULL,updated_at=NOW() WHERE id=$1", [userId]);
+    const { rowCount } = await client.query(
+      "SELECT 1 FROM job_applications WHERE resume_file_id=$1 LIMIT 1",
+      [rows[0].id]
+    );
+    if (!rowCount) {
+      staged = await stageStoredFile(rows[0].storage_path);
+      await client.query("DELETE FROM files WHERE id=$1", [rows[0].id]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("Profile resume deletion rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    try { await restoreStagedFile(staged); }
+    catch (restoreError) {
+      console.error("Could not restore a profile resume after deletion failed.", { code: restoreError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+  try { await purgeStagedFile(staged); }
+  catch (cleanupError) {
+    console.error("Could not purge a deleted profile resume.", { code: cleanupError.code || "unknown" });
+  }
+}
+
 async function getAuthorizedFile(databasePool, user, fileId) {
   const { rows } = await databasePool.query(
     `SELECT id, uploaded_by, storage_path, original_name, mime_type, size_bytes, entity_type, entity_id
@@ -331,6 +467,16 @@ async function getAuthorizedFile(databasePool, user, fileId) {
   const file = rows[0];
   if (!file) throw new HttpError(404, "file_not_found", "File not found.");
   let mayRead = user.role === "SYSTEM_ADMIN" || file.uploaded_by === user.localUserId;
+  if (file.entity_type === "PROFILE_IMAGE" && file.uploaded_by !== user.localUserId &&
+      user.role !== "SYSTEM_ADMIN") {
+    const { rowCount } = await databasePool.query(
+      `SELECT 1 FROM profiles p JOIN users u ON u.id=p.id
+        WHERE p.id=$1 AND u.role='GENERAL_MEMBER' AND u.status='ACTIVE'
+          AND p.profile_visibility->>'profile'='true'`,
+      [file.entity_id]
+    );
+    mayRead = rowCount > 0;
+  }
   if (file.entity_type === "ANNOUNCEMENT_ATTACHMENT" && user.role !== "SYSTEM_ADMIN") {
     const { rowCount } = await databasePool.query(
       `SELECT 1 FROM announcements
@@ -346,9 +492,11 @@ async function getAuthorizedFile(databasePool, user, fileId) {
 
 module.exports = {
   deleteProfileImage,
+  deleteProfileResume,
   getAuthorizedFile,
   getProfile,
   listBusinessCategories,
   replaceProfileImage,
+  replaceProfileResume,
   updateProfile,
 };

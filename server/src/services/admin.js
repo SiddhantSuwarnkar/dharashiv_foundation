@@ -160,6 +160,170 @@ async function dashboardStats(pool) {
   };
 }
 
+function dateFilter(value, field) {
+  if (value === undefined || value === "") return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
+    throw new HttpError(400, `invalid_${field}`, `${field} must use YYYY-MM-DD.`);
+  }
+  return value;
+}
+
+function memberAnalyticsFilters(query) {
+  const values = [];
+  const clauses = ["u.role='GENERAL_MEMBER'"];
+  const registrationCategory = queryFilter(query, "registrationCategory", registrationCategories);
+  const status = queryFilter(query, "status", accountStatuses);
+  const location = queryText(query, "location");
+  const from = dateFilter(query.from, "from");
+  const to = dateFilter(query.to, "to");
+  if (registrationCategory) {
+    values.push(registrationCategory);
+    clauses.push(`p.registration_category=$${values.length}`);
+  }
+  if (status) {
+    values.push(status);
+    clauses.push(`u.status=$${values.length}`);
+  }
+  if (location) {
+    values.push(`%${location}%`);
+    clauses.push(`(p.current_city ILIKE $${values.length} OR p.district ILIKE $${values.length})`);
+  }
+  if (from) {
+    values.push(from);
+    clauses.push(`u.created_at >= $${values.length}::date`);
+  }
+  if (to) {
+    values.push(to);
+    clauses.push(`u.created_at < ($${values.length}::date + INTERVAL '1 day')`);
+  }
+  if (from && to && from > to) throw new HttpError(400, "invalid_date_range", "from must not be later than to.");
+  return { values, where: `WHERE ${clauses.join(" AND ")}` };
+}
+
+async function memberAnalytics(pool, query = {}) {
+  const { values, where } = memberAnalyticsFilters(query);
+  const [total, categories, locations, industries, education, growth] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE u.status='ACTIVE')::int AS active
+         FROM users u JOIN profiles p ON p.id=u.id ${where}`,
+      values
+    ),
+    pool.query(
+      `SELECT p.registration_category AS label,COUNT(*)::int AS count
+         FROM users u JOIN profiles p ON p.id=u.id ${where}
+        GROUP BY p.registration_category ORDER BY count DESC,label`,
+      values
+    ),
+    pool.query(
+      `SELECT COALESCE(NULLIF(BTRIM(p.current_city),''),NULLIF(BTRIM(p.district),''),'Not provided') AS label,
+              COUNT(*)::int AS count
+         FROM users u JOIN profiles p ON p.id=u.id ${where}
+        GROUP BY 1 ORDER BY count DESC,label LIMIT 20`,
+      values
+    ),
+    pool.query(
+      `SELECT COALESCE(NULLIF(BTRIM(pp.professional_category),''),bc.name,
+                       NULLIF(BTRIM(p.registration_category),''),'Not provided') AS label,
+              COUNT(*)::int AS count
+         FROM users u JOIN profiles p ON p.id=u.id
+         LEFT JOIN professional_profiles pp ON pp.user_id=u.id
+         LEFT JOIN business_profiles bp ON bp.user_id=u.id
+         LEFT JOIN business_categories bc ON bc.id=bp.category_id
+         ${where}
+        GROUP BY 1 ORDER BY count DESC,label LIMIT 20`,
+      values
+    ),
+    pool.query(
+      `SELECT COALESCE(NULLIF(BTRIM(sp.course_degree),''),'Not provided') AS label,
+              COUNT(*)::int AS count
+         FROM users u JOIN profiles p ON p.id=u.id
+         LEFT JOIN student_profiles sp ON sp.user_id=u.id
+         ${where} GROUP BY 1 ORDER BY count DESC,label LIMIT 20`,
+      values
+    ),
+    pool.query(
+      `SELECT TO_CHAR(DATE_TRUNC('month',u.created_at),'YYYY-MM') AS month,COUNT(*)::int AS count
+         FROM users u JOIN profiles p ON p.id=u.id ${where}
+        GROUP BY DATE_TRUNC('month',u.created_at) ORDER BY DATE_TRUNC('month',u.created_at)`,
+      values
+    ),
+  ]);
+  return {
+    total: total.rows[0].total,
+    active: total.rows[0].active,
+    profession_distribution: categories.rows,
+    location_distribution: locations.rows,
+    industry_distribution: industries.rows,
+    education_distribution: education.rows,
+    growth_by_month: growth.rows,
+  };
+}
+
+async function promoteMember(pool, memberId, actorId) {
+  const targetId = uuid(memberId, "memberId");
+  const administratorId = uuid(actorId, "actorId");
+  if (targetId === administratorId) {
+    throw new HttpError(400, "self_promotion_forbidden", "You cannot promote your own account.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      "SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE",
+      [targetId]
+    );
+    if (!rows[0]) throw new HttpError(404, "member_not_found", "Member not found.");
+    if (rows[0].role !== "GENERAL_MEMBER" || rows[0].status !== "ACTIVE") {
+      throw new HttpError(409, "member_not_promotable", "Only active General Members can be promoted.");
+    }
+    const { rows: actorRows } = await client.query(
+      "SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE",
+      [administratorId]
+    );
+    if (!actorRows[0] || actorRows[0].role !== "SYSTEM_ADMIN" || actorRows[0].status !== "ACTIVE") {
+      throw new HttpError(403, "insufficient_permissions", "An active System Admin is required.");
+    }
+    await client.query("UPDATE users SET role='SYSTEM_ADMIN',updated_at=NOW() WHERE id=$1", [targetId]);
+    const { rows: auditRows } = await client.query(
+      `INSERT INTO system_role_change_audit
+         (target_user_id,changed_by,previous_role,new_role)
+       VALUES ($1,$2,'GENERAL_MEMBER','SYSTEM_ADMIN')
+       RETURNING id,target_user_id,changed_by,previous_role,new_role,changed_at`,
+      [targetId, administratorId]
+    );
+    await client.query("COMMIT");
+    return auditRows[0];
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      console.error("System role promotion rollback failed.", { code: rollbackError.code || "unknown" });
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function listRoleChanges(pool, query = {}) {
+  const { page, limit, offset } = pagination(query);
+  const [records, count] = await Promise.all([
+    pool.query(
+      `SELECT a.id,a.target_user_id,target.full_name AS target_name,
+              a.changed_by,actor.full_name AS changed_by_name,
+              a.previous_role,a.new_role,a.changed_at
+         FROM system_role_change_audit a
+         JOIN profiles target ON target.id=a.target_user_id
+         JOIN profiles actor ON actor.id=a.changed_by
+        ORDER BY a.changed_at DESC,a.id ASC LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    ),
+    pool.query("SELECT COUNT(*)::int AS total FROM system_role_change_audit"),
+  ]);
+  return paginated(records.rows, count.rows[0].total, page, limit);
+}
+
 async function listBusinessCategories(pool, query = {}) {
   const { page, limit, offset } = pagination(query);
   const search = queryText(query, "search");
@@ -240,7 +404,10 @@ module.exports = {
   deleteBusinessCategory,
   getMemberDetails,
   listBusinessCategories,
+  listRoleChanges,
   listMembers,
+  memberAnalytics,
+  promoteMember,
   updateBusinessCategory,
   updateMemberStatus,
 };

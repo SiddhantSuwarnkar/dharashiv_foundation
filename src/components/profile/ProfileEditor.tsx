@@ -36,6 +36,16 @@ interface EditableProfile {
   whatsapp_mobile: string;
   calling_mobile: string;
   email: string;
+  biography: string | null;
+  interests: string | null;
+  profile_visibility: {
+    profile: boolean;
+    email: boolean;
+    phone: boolean;
+    professional: boolean;
+    education: boolean;
+  };
+  resume_file_id: string | null;
   profile_completion_percent: number;
   profile_image_file_id: string | null;
   student_profile: OptionalProfile | null;
@@ -46,6 +56,8 @@ interface EditableProfile {
     category_name: string;
     business_type: string | null;
     business_name: string | null;
+    business_description: string | null;
+    website: string | null;
   } | null;
 }
 
@@ -113,7 +125,11 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
     setAuthenticatedUser(await verifyBackendSession(data.session.access_token));
   }
 
-  function updateField(key: keyof EditableProfile, value: string) {
+  function updateField(
+    key: "registration_category" | "full_name" | "village" | "taluka" | "district" |
+      "current_city" | "date_of_birth" | "gender" | "whatsapp_mobile" | "calling_mobile",
+    value: string
+  ) {
     setProfile((current) => current ? { ...current, [key]: value } : current);
   }
 
@@ -135,6 +151,9 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
         gender: profile.gender,
         whatsappMobile: profile.whatsapp_mobile,
         callingMobile: profile.calling_mobile,
+        biography: profile.biography ?? "",
+        interests: profile.interests ?? "",
+        profileVisibility: profile.profile_visibility,
         studentProfile: profile.student_profile
           ? {
               collegeInstitution: profile.student_profile.college_institution ?? "",
@@ -157,6 +176,8 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
               categoryId: profile.business_profile.category_id,
               businessType: profile.business_profile.business_type ?? "",
               businessName: profile.business_profile.business_name ?? "",
+              businessDescription: profile.business_profile.business_description ?? "",
+              website: profile.business_profile.website ?? "",
             }
           : null,
       };
@@ -222,6 +243,38 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
     }
   }
 
+  async function handleResumeChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const allowed = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+    if (!allowed.includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a PDF, DOC, or DOCX resume no larger than 5 MB.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const result = await apiRequest<{ data: { fileId: string } }>("/api/profile/me/resume", { method: "POST", body });
+      setProfile((current) => current ? { ...current, resume_file_id: result.data.fileId } : current);
+      setNotice("Your private profile resume was updated.");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Unable to upload your resume.");
+    }
+  }
+
+  async function handleResumeDelete() {
+    try {
+      await apiRequest("/api/profile/me/resume", { method: "DELETE" });
+      setProfile((current) => current ? { ...current, resume_file_id: null } : current);
+      setNotice("Your profile resume was removed.");
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Unable to remove your resume.");
+    }
+  }
+
   if (authLoading || loading) {
     return <div role="status" className="mx-auto max-w-4xl animate-pulse space-y-4"><div className="h-24 rounded-xl bg-muted" /><div className="h-96 rounded-xl bg-muted" /><span className="sr-only">Loading profile editor...</span></div>;
   }
@@ -274,10 +327,12 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
               <Field label="District" value={profile.district} onChange={(value) => updateField("district", value)} required />
               <Field label="Current city" value={profile.current_city} onChange={(value) => updateField("current_city", value)} required />
             </div>
+            <label className="block space-y-1 text-sm font-medium">Biography<textarea maxLength={5000} className="min-h-24 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm" value={profile.biography ?? ""} onChange={(event) => setProfile({ ...profile, biography: event.target.value })} placeholder="A short introduction" /></label>
+            <label className="block space-y-1 text-sm font-medium">Interests<textarea maxLength={2000} className="min-h-20 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm" value={profile.interests ?? ""} onChange={(event) => setProfile({ ...profile, interests: event.target.value })} placeholder="Skills, interests, or community focus" /></label>
           </CardContent>
         </Card>
 
-        <Card>
+        {profile.registration_category === "student" && <Card>
           <CardHeader><CardTitle>Optional student details</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <OptionalField label="College / institution" value={profile.student_profile?.college_institution ?? ""} onChange={(value) => updateOptionalProfile("student_profile", "college_institution", value)} />
@@ -285,9 +340,9 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
             <OptionalField label="Branch / department" value={profile.student_profile?.branch_department ?? ""} onChange={(value) => updateOptionalProfile("student_profile", "branch_department", value)} />
             <OptionalField label="Class / year" value={profile.student_profile?.class_year ?? ""} onChange={(value) => updateOptionalProfile("student_profile", "class_year", value)} />
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card>
+        {["professional", "freelancer", "other"].includes(profile.registration_category) && <Card>
           <CardHeader><CardTitle>Optional professional details</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <OptionalField label="Designation" value={profile.professional_profile?.designation ?? ""} onChange={(value) => updateOptionalProfile("professional_profile", "designation", value)} />
@@ -296,9 +351,9 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
             <OptionalField label="Experience" value={profile.professional_profile?.experience ?? ""} onChange={(value) => updateOptionalProfile("professional_profile", "experience", value)} />
             <OptionalField label="Skills" value={profile.professional_profile?.skills ?? ""} onChange={(value) => updateOptionalProfile("professional_profile", "skills", value)} />
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card>
+        {profile.registration_category === "business" && <Card>
           <CardHeader><CardTitle>Optional business details</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1 text-sm font-medium">
@@ -308,7 +363,7 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
                 setProfile((current) => current ? {
                   ...current,
                   business_profile: event.target.value
-                    ? { id: current.business_profile?.id ?? "", category_id: event.target.value, category_name: category?.name ?? "", business_type: current.business_profile?.business_type ?? "", business_name: current.business_profile?.business_name ?? "" }
+                    ? { id: current.business_profile?.id ?? "", category_id: event.target.value, category_name: category?.name ?? "", business_type: current.business_profile?.business_type ?? "", business_name: current.business_profile?.business_name ?? "", business_description: current.business_profile?.business_description ?? "", website: current.business_profile?.website ?? "" }
                     : null,
                 } : current);
               }}>
@@ -318,6 +373,27 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
             </label>
             <OptionalField label="Business type" value={profile.business_profile?.business_type ?? ""} onChange={(value) => setProfile((current) => current?.business_profile ? { ...current, business_profile: { ...current.business_profile, business_type: value } } : current)} />
             <OptionalField label="Business name" value={profile.business_profile?.business_name ?? ""} onChange={(value) => setProfile((current) => current?.business_profile ? { ...current, business_profile: { ...current.business_profile, business_name: value } } : current)} />
+            <OptionalField label="Business website (HTTPS)" value={profile.business_profile?.website ?? ""} onChange={(value) => setProfile((current) => current?.business_profile ? { ...current, business_profile: { ...current.business_profile, website: value } } : current)} />
+            <label className="space-y-1 text-sm font-medium sm:col-span-2">Business description<textarea maxLength={5000} className="min-h-24 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm" value={profile.business_profile?.business_description ?? ""} onChange={(event) => setProfile((current) => current?.business_profile ? { ...current, business_profile: { ...current.business_profile, business_description: event.target.value } } : current)} /></label>
+          </CardContent>
+        </Card>}
+
+        <Card>
+          <CardHeader><CardTitle>Profile visibility</CardTitle><p className="text-sm text-muted-foreground">These settings are enforced by the API, not just hidden from the page.</p></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <VisibilityToggle label="Show my public profile" checked={profile.profile_visibility.profile} onChange={(value) => setProfile({ ...profile, profile_visibility: { ...profile.profile_visibility, profile: value } })} />
+            <VisibilityToggle label="Show my email" checked={profile.profile_visibility.email} onChange={(value) => setProfile({ ...profile, profile_visibility: { ...profile.profile_visibility, email: value } })} />
+            <VisibilityToggle label="Show my phone number" checked={profile.profile_visibility.phone} onChange={(value) => setProfile({ ...profile, profile_visibility: { ...profile.profile_visibility, phone: value } })} />
+            <VisibilityToggle label="Show professional or business details" checked={profile.profile_visibility.professional} onChange={(value) => setProfile({ ...profile, profile_visibility: { ...profile.profile_visibility, professional: value } })} />
+            <VisibilityToggle label="Show education details" checked={profile.profile_visibility.education} onChange={(value) => setProfile({ ...profile, profile_visibility: { ...profile.profile_visibility, education: value } })} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Private profile resume</CardTitle><p className="text-sm text-muted-foreground">Only you and authorized administrators can access this file. You may reuse it when applying for a job.</p></CardHeader>
+          <CardContent className="space-y-3">
+            <label className="block space-y-1 text-sm font-medium">Upload or replace resume (PDF, DOC, or DOCX; up to 5 MB)<input className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:font-medium file:text-orange-800" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleResumeChange} /></label>
+            {profile.resume_file_id && <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-sm"><span>Profile resume is available for job applications.</span><Button type="button" size="sm" variant="outline" onClick={() => void handleResumeDelete()}>Remove resume</Button></div>}
           </CardContent>
         </Card>
         <div className="flex justify-end gap-3">
@@ -349,4 +425,21 @@ function Field({
 
 function OptionalField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return <Field label={label} value={value} onChange={onChange} />;
+}
+
+function VisibilityToggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-3 rounded-lg border p-3 text-sm">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      {label}
+    </label>
+  );
 }

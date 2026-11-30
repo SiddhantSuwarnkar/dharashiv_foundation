@@ -18,7 +18,7 @@ async function remove(req, res) {
   res.status(204).end();
 }
 async function register(req, res) {
-  res.status(201).json({ data: await service.registerForEvent(pool(req), req.user, req.params.eventId) });
+  res.status(201).json({ data: await service.registerForEvent(pool(req), req.user, req.params.eventId, req.body) });
 }
 async function cancel(req, res) {
   res.json({ data: await service.cancelEventRegistration(pool(req), req.user.localUserId, req.params.eventId) });

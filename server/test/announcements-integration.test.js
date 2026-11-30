@@ -18,6 +18,16 @@ after(async () => {
 });
 
 test("announcement HTTP API persists publication, visibility, attachments, and notifications", async (context) => {
+  const migrationColumn = await pool.query(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema=current_schema()
+        AND table_name='announcements' AND column_name='is_pinned'`
+  );
+  if (!migrationColumn.rowCount) {
+    context.skip("Requires migration 003_platform_upgrade.sql on the isolated test database.");
+    return;
+  }
+
   const admin = { id: randomUUID(), supabase_uid: randomUUID() };
   const member = { id: randomUUID(), supabase_uid: randomUUID() };
   await pool.query(

@@ -5,6 +5,7 @@ const admin = require("../src/services/admin");
 const announcements = require("../src/services/announcements");
 const events = require("../src/services/events");
 const jobs = require("../src/services/jobs");
+const members = require("../src/services/members");
 const notifications = require("../src/services/notifications");
 const profile = require("../src/services/profile");
 const { handleError, HttpError } = require("../src/lib/errors");
@@ -87,9 +88,44 @@ test("member job browsing is restricted to open jobs and uses parameterized sear
   assert.ok(records.values.includes("%x' OR 1=1 --%"));
 });
 
+test("public member results redact fields according to visibility settings", async () => {
+  const pool = fakePool((sql) => sql.includes("COUNT(*)")
+    ? { rows: [{ total: 1 }] }
+    : { rows: [{
+        member_id: "member-id",
+        full_name: "Public Member",
+        joined_at: "2026-01-01T00:00:00Z",
+        registration_category: "professional",
+        current_city: "Dharashiv",
+        district: "Dharashiv",
+        profile_image_file_id: null,
+        profile_visibility: { profile: true, email: false, phone: false, professional: false, education: false },
+        email: "private@example.test",
+        whatsapp_mobile: "9999999999",
+        designation: "Private designation",
+        college_institution: "Private college",
+        biography: "Visible intro",
+        interests: "Visible interests",
+        connection_status: null,
+      }] });
+  const result = await members.listPublicMembers(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6", {});
+  assert.equal(result.data[0].email, null);
+  assert.equal(result.data[0].phone, null);
+  assert.equal(result.data[0].professional_profile, null);
+  assert.equal(result.data[0].education, null);
+  assert.equal(result.data[0].biography, "Visible intro");
+  const query = pool.queries[0].sql;
+  assert.match(query, /u\.role='GENERAL_MEMBER'/);
+  assert.match(query, /u\.status='ACTIVE'/);
+  assert.match(query, /p\.profile_visibility->>'profile' = 'true'/);
+});
+
 test("event registration rejects an existing registration and rolls back", async () => {
   const pool = fakePool(() => ({ rows: [] }), (sql) => {
-    if (sql.includes("SELECT id, title FROM events")) return { rows: [{ id: "event-id", title: "Meetup" }] };
+    if (sql.includes("SELECT id,title,status,registration_deadline,capacity,is_paid,registration_fee")) {
+      return { rows: [{ id: "event-id", title: "Meetup", status: "UPCOMING", is_paid: false, capacity: null }] };
+    }
+    if (sql.includes("SELECT status FROM event_registrations")) return { rows: [{ status: "REGISTERED" }] };
     if (sql.includes("INSERT INTO event_registrations")) return { rows: [] };
     return { rows: [] };
   });
@@ -99,6 +135,47 @@ test("event registration rejects an existing registration and rolls back", async
   );
   assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
   assert.ok(!pool.queries.some(({ sql }) => sql.includes("INSERT INTO notifications")));
+});
+
+test("paid event registration requires explicit simulated-payment confirmation", async () => {
+  const pool = fakePool(() => ({ rows: [] }), (sql) => {
+    if (sql.includes("SELECT id,title,status,registration_deadline,capacity,is_paid,registration_fee")) {
+      return { rows: [{ id: "event-id", title: "Fundraiser", status: "UPCOMING", is_paid: true, registration_fee: "50.00", capacity: null }] };
+    }
+    return { rows: [] };
+  });
+  await assert.rejects(
+    events.registerForEvent(pool, { localUserId: "member-id" }, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6", {}),
+    (error) => error instanceof HttpError && error.status === 402
+  );
+  assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
+  assert.ok(!pool.queries.some(({ sql }) => sql.includes("INSERT INTO event_registrations")));
+});
+
+test("confirmed paid event registration returns an explicitly simulated transaction", async () => {
+  const pool = fakePool(() => ({ rows: [] }), (sql) => {
+    if (sql.includes("SELECT id,title,status,registration_deadline,capacity,is_paid,registration_fee")) {
+      return { rows: [{ id: "event-id", title: "Fundraiser", status: "UPCOMING", is_paid: true, registration_fee: "50.00", capacity: null }] };
+    }
+    if (sql.includes("SELECT COUNT(*)::int AS count FROM event_registrations")) return { rows: [{ count: 0 }] };
+    if (sql.includes("INSERT INTO event_registrations")) {
+      return { rows: [{ id: "registration-id", event_id: "event-id", user_id: "member-id", status: "REGISTERED", payment_status: "PAID" }] };
+    }
+    if (sql.includes("INSERT INTO event_payment_transactions")) {
+      return { rows: [{ transaction_reference: "SIM-TEST", amount: "50.00", provider: "SIMULATED", status: "SIMULATED_SUCCESS" }] };
+    }
+    return { rows: [] };
+  });
+  const result = await events.registerForEvent(
+    pool,
+    { localUserId: "member-id" },
+    "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6",
+    { confirmMockPayment: true }
+  );
+  assert.equal(result.payment_simulated, true);
+  assert.equal(result.payment.provider, "SIMULATED");
+  assert.equal(result.payment.status, "SIMULATED_SUCCESS");
+  assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
 });
 
 test("job deletion locks the job and preserves jobs with applications", async () => {
@@ -119,6 +196,7 @@ test("job deletion locks the job and preserves jobs with applications", async ()
 test("duplicate job applications return conflict without trusting client ownership", async () => {
   const pool = fakePool(() => ({ rows: [] }), (sql) => {
     if (sql.includes("SELECT id FROM jobs")) return { rows: [{ id: "job-id" }], rowCount: 1 };
+    if (sql.includes("SELECT application_deadline FROM jobs")) return { rows: [{ application_deadline: null }] };
     if (sql.includes("INSERT INTO job_applications")) {
       const error = new Error("duplicate key");
       error.code = "23505";
@@ -239,6 +317,21 @@ test("announcement input rejects invalid expiration dates and unsupported fields
   assert.equal(pool.queries.length, 0);
 });
 
+test("announcement pinning validates booleans and sorts pinned content first", async () => {
+  const validationPool = fakePool(() => ({ rows: [] }), () => ({ rows: [] }));
+  await assert.rejects(
+    announcements.updateAnnouncement(validationPool, "2c7678c0-b1a3-4f3d-af1a-c411f78d1b3c", { isPinned: "yes" }),
+    (error) => error instanceof HttpError && error.status === 400
+  );
+  assert.equal(validationPool.queries.length, 0);
+
+  const listPool = fakePool((sql) => sql.includes("COUNT(*)")
+    ? { rows: [{ total: 0 }] }
+    : { rows: [] });
+  await announcements.listAnnouncements(listPool, { role: "SYSTEM_ADMIN" }, {});
+  assert.match(listPool.queries[0].sql, /ORDER BY a\.is_pinned DESC/);
+});
+
 test("an announcement cannot be published with an already elapsed expiry", async () => {
   const pool = fakePool(() => ({ rows: [] }), (sql) => {
     if (sql.includes("SELECT id,status,expires_at")) {
@@ -314,6 +407,31 @@ test("member status changes preserve administrator accounts", async () => {
     (error) => error instanceof HttpError && error.status === 403
   );
   assert.ok(!pool.queries.some(({ sql }) => sql.startsWith("UPDATE users")));
+});
+
+test("admin promotion requires an active member and writes a role-change audit", async () => {
+  const memberId = "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6";
+  const adminId = "b5a7655e-14af-4e16-bc37-1573c820b80d";
+  const pool = fakePool(() => ({ rows: [] }), (sql, values) => {
+    if (sql.includes("SELECT id,role,status FROM users WHERE id=$1")) {
+      return values[0] === memberId
+        ? { rows: [{ id: memberId, role: "GENERAL_MEMBER", status: "ACTIVE" }] }
+        : { rows: [{ id: adminId, role: "SYSTEM_ADMIN", status: "ACTIVE" }] };
+    }
+    if (sql.startsWith("INSERT INTO system_role_change_audit")) {
+      return { rows: [{ id: "audit-id", previous_role: "GENERAL_MEMBER", new_role: "SYSTEM_ADMIN" }] };
+    }
+    return { rows: [] };
+  });
+  const result = await admin.promoteMember(
+    pool,
+    memberId,
+    adminId
+  );
+  assert.equal(result.id, "audit-id");
+  assert.ok(pool.queries.some(({ sql }) => sql.includes("UPDATE users SET role='SYSTEM_ADMIN'")));
+  assert.ok(pool.queries.some(({ sql }) => sql.includes("INSERT INTO system_role_change_audit")));
+  assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
 });
 
 test("profile upload validates real file signature, declared MIME, and size", () => {
@@ -533,6 +651,35 @@ test("event deletion locks the event and preserves registrations", async () => {
     if (sql.includes("SELECT id FROM events")) return { rows: [{ id: "event-id" }], rowCount: 1 };
     if (sql.includes("FROM event_registrations")) return { rows: [{ "?column?": 1 }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
+  });
+
+  test("event capacity cannot be lowered below active registrations", async () => {
+    const pool = fakePool(() => ({ rows: [] }), (sql) => {
+      if (sql.includes("SELECT id,start_at,end_at,registration_deadline,capacity,is_paid,registration_fee")) {
+        return { rows: [{ id: "event-id", start_at: "2026-12-01T00:00:00Z", end_at: null, registration_deadline: null, capacity: 10, is_paid: false, registration_fee: 0 }] };
+      }
+      if (sql.includes("SELECT COUNT(*)::int AS count FROM event_registrations")) return { rows: [{ count: 3 }] };
+      return { rows: [] };
+    });
+    await assert.rejects(
+      events.updateEvent(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6", { capacity: 2 }),
+      (error) => error instanceof HttpError && error.status === 409
+    );
+    assert.ok(pool.queries.some(({ sql }) => sql === "ROLLBACK"));
+    assert.ok(!pool.queries.some(({ sql }) => sql.startsWith("UPDATE events SET")));
+  });
+
+  test("application withdrawal records the previous status in history", async () => {
+    const pool = fakePool(() => ({ rows: [] }), (sql) => {
+      if (sql.includes("SELECT id,status FROM job_applications")) return { rows: [{ id: "application-id", status: "UNDER_REVIEW" }] };
+      return { rows: [] };
+    });
+    const result = await jobs.withdrawApplication(pool, "member-id", "b5a7655e-14af-4e16-bc37-1573c820b80d");
+    assert.deepEqual(result, { id: "application-id", status: "WITHDRAWN" });
+    const history = pool.queries.find(({ sql }) => sql.includes("INSERT INTO job_application_status_history"));
+    assert.equal(history.values[1], "UNDER_REVIEW");
+    assert.equal(history.values[2], "member-id");
+    assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
   });
   await assert.rejects(
     events.deleteEvent(pool, "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6"),

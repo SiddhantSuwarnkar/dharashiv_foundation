@@ -16,6 +16,15 @@ export interface ApiJob {
   id: string;
   title: string;
   description: string;
+  responsibilities: string | null;
+  required_qualifications: string | null;
+  required_skills: string | null;
+  employment_type: "FULL_TIME" | "PART_TIME" | "CONTRACT" | "TEMPORARY" | "INTERNSHIP" | "FREELANCE" | null;
+  experience_requirement: string | null;
+  compensation: string | null;
+  application_deadline: string | null;
+  total_vacancies: number | null;
+  hired_count: number;
   organization_name: string | null;
   location: string | null;
   status: "PENDING" | "OPEN" | "CLOSED" | "REJECTED" | "EXPIRED";
@@ -39,6 +48,7 @@ export interface ApiJobApplication {
   created_at: string;
   updated_at: string;
   job_title?: string;
+  reviewer_notes?: string | null;
 }
 
 export interface ApiEvent {
@@ -51,7 +61,14 @@ export interface ApiEvent {
   location: string | null;
   registration_info: string | null;
   banner_url: string | null;
-  status: "UPCOMING" | "ONGOING" | "COMPLETED" | "CANCELLED";
+  status: "DRAFT" | "UPCOMING" | "ONGOING" | "COMPLETED" | "CANCELLED";
+  registration_deadline?: string | null;
+  capacity?: number | null;
+  is_paid?: boolean;
+  registration_fee?: number;
+  registered_count?: number;
+  available_seats?: number | null;
+  cancelled_count?: number;
   my_registration_status?: "REGISTERED" | "ATTENDED" | "CANCELLED" | null;
 }
 
@@ -63,6 +80,7 @@ export interface ApiAnnouncement {
   published_at: string | null;
   expires_at: string | null;
   status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "EXPIRED";
+  is_pinned?: boolean;
   created_at: string;
   updated_at: string;
   author_name?: string;
@@ -97,6 +115,35 @@ export interface ApiDiscoverMember {
   member_id: string;
   full_name: string;
   connection_status: ApiDiscoveryConnectionStatus;
+}
+
+export interface ApiPublicMember extends ApiDiscoverMember {
+  joined_at: string;
+  registration_category: string;
+  current_city: string | null;
+  district: string | null;
+  profile_image_file_id: string | null;
+  email: string | null;
+  phone: string | null;
+  professional_profile: {
+    designation: string | null;
+    organization: string | null;
+    professional_category: string | null;
+    experience: string | null;
+    skills: string | null;
+    business_name: string | null;
+    business_category: string | null;
+    business_description: string | null;
+    website: string | null;
+  } | null;
+  education: {
+    college_institution: string | null;
+    course_degree: string | null;
+    branch_department: string | null;
+    class_year: string | null;
+  } | null;
+  biography: string | null;
+  interests: string | null;
 }
 
 export interface ApiConnection {

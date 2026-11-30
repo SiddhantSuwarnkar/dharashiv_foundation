@@ -19,6 +19,9 @@ interface ApiRegistration {
   start_at: string;
   location: string | null;
   full_name: string;
+  payment_status: string;
+  transaction_reference: string | null;
+  payment_amount: number | null;
 }
 
 function localDateTime(value?: string | null) {
@@ -65,6 +68,10 @@ export function EventsPanel({ admin = false }: { admin?: boolean }) {
     location: "",
     registrationInfo: "",
     status: "UPCOMING" as ApiEvent["status"],
+    registrationDeadline: "",
+    capacity: "",
+    isPaid: false,
+    registrationFee: "0",
   });
   const registrationsRequest = useRef(0);
   const isAdmin = admin && currentUser?.applicationRole === "SYSTEM_ADMIN";
@@ -114,6 +121,10 @@ export function EventsPanel({ admin = false }: { admin?: boolean }) {
       location: event?.location ?? "",
       registrationInfo: event?.registration_info ?? "",
       status: event?.status ?? "UPCOMING",
+      registrationDeadline: localDateTime(event?.registration_deadline),
+      capacity: event?.capacity == null ? "" : String(event.capacity),
+      isPaid: event?.is_paid ?? false,
+      registrationFee: String(event?.registration_fee ?? 0),
     });
   }
 
@@ -129,6 +140,9 @@ export function EventsPanel({ admin = false }: { admin?: boolean }) {
           ...form,
           startAt: new Date(form.startAt).toISOString(),
           endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
+          registrationDeadline: form.registrationDeadline ? new Date(form.registrationDeadline).toISOString() : null,
+          capacity: form.capacity === "" ? null : Number(form.capacity),
+          registrationFee: form.isPaid ? Number(form.registrationFee) : 0,
         }),
       });
       setEditing(null);
@@ -155,10 +169,19 @@ export function EventsPanel({ admin = false }: { admin?: boolean }) {
   }
 
   async function register(event: ApiEvent) {
+    const body = event.is_paid
+      ? (() => {
+          if (!window.confirm(`This is a simulated payment of ₹${Number(event.registration_fee ?? 0).toFixed(2)}. No real money will be charged. Continue?`)) return null;
+          return { confirmMockPayment: true };
+        })()
+      : {};
+    if (body === null) return;
     try {
-      await apiRequest<ApiData<unknown>>(`/api/events/${event.id}/registrations`, { method: "POST" });
+      const result = await apiRequest<ApiData<{ payment_simulated?: boolean; payment?: { transaction_reference?: string } }>>(`/api/events/${event.id}/registrations`, { method: "POST", body: JSON.stringify(body) });
       setLoading(true);
-      setNotice("You are registered for this event.");
+      setNotice(result.data.payment_simulated
+        ? `Registration confirmed. Simulated payment reference: ${result.data.payment?.transaction_reference ?? "recorded"}. No real payment was taken.`
+        : "You are registered for this event.");
       await loadEvents();
     } catch (registrationError) {
       setError(registrationError instanceof Error ? registrationError.message : "Unable to register.");
@@ -251,24 +274,23 @@ export function EventsPanel({ admin = false }: { admin?: boolean }) {
       </header>
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</div>}
-      {isAdmin && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The current events table has no category or capacity fields. These cannot be stored without an approved schema change.</p>}
       <div className="flex flex-wrap gap-2">
         <Input aria-label="Search events" className="max-w-sm" placeholder="Search events" value={search} onChange={(event) => { setLoading(true); setPage(1); setSearch(event.target.value); }} />
-        {isAdmin && <select aria-label="Filter events by status" className="h-10 rounded-md border bg-background px-3 text-sm" value={eventStatus} onChange={(event) => { setLoading(true); setPage(1); setEventStatus(event.target.value); }}><option value="">All statuses</option>{["UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"].map((item) => <option key={item} value={item}>{item}</option>)}</select>}
+        {isAdmin && <select aria-label="Filter events by status" className="h-10 rounded-md border bg-background px-3 text-sm" value={eventStatus} onChange={(event) => { setLoading(true); setPage(1); setEventStatus(event.target.value); }}><option value="">All statuses</option>{["DRAFT", "UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"].map((item) => <option key={item} value={item}>{item}</option>)}</select>}
         <select aria-label="Sort events" className="h-10 rounded-md border bg-background px-3 text-sm" value={`${eventSort}:${eventOrder}`} onChange={(event) => { const [sort, order] = event.target.value.split(":"); setLoading(true); setPage(1); setEventSort(sort); setEventOrder(order); }}><option value="start_at:ASC">Soonest first</option><option value="start_at:DESC">Latest first</option><option value="title:ASC">Title A–Z</option><option value="created_at:DESC">Recently added</option><option value="status:ASC">Status</option></select>
       </div>
 
       {showRegistrations && <Card><CardHeader><CardTitle>{isAdmin ? "Event registrations" : "My registrations"}</CardTitle></CardHeader><CardContent className="space-y-3">
         <RegistrationFilters search={registrationSearch} setSearch={(value) => changeRegistrationFilters(registrationEventId ?? undefined, { search: value })} status={registrationStatus} setStatus={(value) => changeRegistrationFilters(registrationEventId ?? undefined, { status: value })} sort={`${registrationSort}:${registrationOrder}`} setSort={(value) => { const [sort, order] = value.split(":"); changeRegistrationFilters(registrationEventId ?? undefined, { sort, order }); }} />
-        {registrationsLoading ? <p role="status">Loading registrations...</p> : registrations.length === 0 ? <p className="text-sm text-muted-foreground">No registrations found.</p> : registrations.map((registration) => <div key={registration.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-2 last:border-0"><div><p className="font-medium">{registration.event_title}</p><p className="text-sm text-muted-foreground">{formatDate(registration.start_at)} · {registration.location ?? "Location not specified"} {isAdmin && `· ${registration.full_name}`}</p></div>{isAdmin ? <select aria-label={`Attendance status for ${registration.full_name}`} className="h-9 rounded-md border bg-background px-2 text-sm" value={registration.status} onChange={(event) => void updateRegistration(registration.id, event.target.value as ApiRegistration["status"])}><option value="REGISTERED">Registered</option><option value="ATTENDED">Attended</option><option value="CANCELLED">Cancelled</option></select> : <Badge variant="outline">{registration.status}</Badge>}</div>)}
+        {registrationsLoading ? <p role="status">Loading registrations...</p> : registrations.length === 0 ? <p className="text-sm text-muted-foreground">No registrations found.</p> : registrations.map((registration) => <div key={registration.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-2 last:border-0"><div><p className="font-medium">{registration.event_title}</p><p className="text-sm text-muted-foreground">{formatDate(registration.start_at)} · {registration.location ?? "Location not specified"} {isAdmin && `· ${registration.full_name}`}</p><p className="text-xs text-muted-foreground">Payment: {registration.payment_status}{registration.payment_amount != null ? ` · ₹${Number(registration.payment_amount).toFixed(2)}` : ""}{registration.transaction_reference ? ` · ${registration.transaction_reference}` : ""}</p></div>{isAdmin ? <select aria-label={`Attendance status for ${registration.full_name}`} className="h-9 rounded-md border bg-background px-2 text-sm" value={registration.status} onChange={(event) => void updateRegistration(registration.id, event.target.value as ApiRegistration["status"])}><option value="REGISTERED">Registered</option><option value="ATTENDED">Attended</option><option value="CANCELLED">Cancelled</option></select> : <Badge variant="outline">{registration.status}</Badge>}</div>)}
         {registrationTotalPages > 1 && <div className="flex items-center justify-center gap-3"><Button size="sm" variant="outline" disabled={registrationsLoading || registrationPage <= 1} onClick={() => void loadRegistrations(registrationEventId ?? undefined, registrationPage - 1)}>Previous</Button><span className="text-sm">Page {registrationPage} of {registrationTotalPages}</span><Button size="sm" variant="outline" disabled={registrationsLoading || registrationPage >= registrationTotalPages} onClick={() => void loadRegistrations(registrationEventId ?? undefined, registrationPage + 1)}>Next</Button></div>}
       </CardContent></Card>}
 
-      {loading ? <p role="status">Loading events...</p> : events.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center"><CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">No events scheduled</p><p className="mt-1 text-sm text-muted-foreground">Check back later for updates.</p></div> : <div className="space-y-4">{events.map((event) => <Card key={event.id}><CardContent className="flex flex-wrap items-start justify-between gap-4 p-5"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">{event.title}</h2><Badge variant="outline">{event.status}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{formatDate(event.start_at)}{event.end_at ? ` – ${formatDate(event.end_at)}` : ""}</p><p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{event.location || "Location not specified"}</p><p className="mt-3 whitespace-pre-wrap text-sm">{event.description}</p>{event.registration_info && <p className="mt-2 text-sm"><strong>Registration:</strong> {event.registration_info}</p>}</div>
-          {isAdmin ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => startEdit(event)}>Edit</Button><Button size="sm" variant="outline" onClick={() => void loadRegistrations(event.id)}>View registrations</Button><Button size="sm" variant="outline" onClick={() => void deleteEvent(event.id)}>Delete</Button></div> : event.my_registration_status === "REGISTERED" ? <Button variant="outline" onClick={() => void cancelRegistration(event)}>Cancel registration</Button> : <Button onClick={() => void register(event)}>Register</Button>}</CardContent></Card>)}</div>}
+      {loading ? <p role="status">Loading events...</p> : events.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center"><CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">No events scheduled</p><p className="mt-1 text-sm text-muted-foreground">Check back later for updates.</p></div> : <div className="space-y-4">{events.map((event) => <Card key={event.id}><CardContent className="flex flex-wrap items-start justify-between gap-4 p-5"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">{event.title}</h2><Badge variant="outline">{event.status}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{formatDate(event.start_at)}{event.end_at ? ` – ${formatDate(event.end_at)}` : ""}</p><p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{event.location || "Location not specified"}</p>{event.capacity != null && <p className="mt-2 text-sm text-muted-foreground">{event.registered_count ?? 0} / {event.capacity} registered{event.available_seats != null ? ` · ${event.available_seats} seats left` : ""}</p>}{event.is_paid && <p className="mt-1 text-sm font-medium">Simulated payment: ₹{Number(event.registration_fee ?? 0).toFixed(2)} (no real payment processing)</p>}{event.registration_deadline && <p className="mt-1 text-sm text-muted-foreground">Registration closes {formatDate(event.registration_deadline)}</p>}<p className="mt-3 whitespace-pre-wrap text-sm">{event.description}</p>{event.registration_info && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Registration:</strong> {event.registration_info}</p>}</div>
+          {isAdmin ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => startEdit(event)}>Edit</Button><Button size="sm" variant="outline" onClick={() => void loadRegistrations(event.id)}>View registrations</Button><Button size="sm" variant="outline" onClick={() => void deleteEvent(event.id)}>Delete</Button></div> : event.my_registration_status === "REGISTERED" ? <Button variant="outline" onClick={() => void cancelRegistration(event)}>Cancel registration</Button> : <Button disabled={event.available_seats === 0 || event.status !== "UPCOMING" || event.my_registration_status === "ATTENDED"} onClick={() => void register(event)}>Register</Button>}</CardContent></Card>)}</div>}
       {!loading && totalPages > 1 && <div className="flex justify-center gap-3"><Button variant="outline" disabled={page <= 1} onClick={() => { setLoading(true); setPage((value) => value - 1); }}>Previous</Button><span className="self-center text-sm">Page {page} of {totalPages}</span><Button variant="outline" disabled={page >= totalPages} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Next</Button></div>}
 
-      {(editing || creating) && isAdmin && <Card><CardHeader><CardTitle>{editing ? "Edit event" : "Create event"}</CardTitle></CardHeader><CardContent><EventForm form={form} setForm={setForm} submit={saveEvent} saving={saving} cancel={() => { setEditing(null); setCreating(false); }} /></CardContent></Card>}
+      {(editing || creating) && isAdmin && <Card className="border-orange-100 shadow-sm"><CardHeader><CardTitle>{editing ? "Edit event" : "Create event"}</CardTitle><p className="text-sm text-muted-foreground">Add the event details and set its status for members.</p></CardHeader><CardContent><EventForm form={form} setForm={setForm} submit={saveEvent} saving={saving} cancel={() => { setEditing(null); setCreating(false); }} /></CardContent></Card>}
     </div>
   );
 }
@@ -282,6 +304,10 @@ type EventFormValues = {
   location: string;
   registrationInfo: string;
   status: ApiEvent["status"];
+  registrationDeadline: string;
+  capacity: string;
+  isPaid: boolean;
+  registrationFee: string;
 };
 
 function EventForm({
@@ -297,16 +323,20 @@ function EventForm({
   saving: boolean;
   cancel: () => void;
 }) {
-  return <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-    <Input required maxLength={255} aria-label="Event title" placeholder="Event title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
-    <Input maxLength={255} aria-label="Organizer" placeholder="Organizer" value={form.organizer} onChange={(event) => setForm({ ...form, organizer: event.target.value })} />
-    <label className="space-y-1 text-sm">Start date and time<input required type="datetime-local" className="h-10 w-full rounded-md border bg-background px-3" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} /></label>
-    <label className="space-y-1 text-sm">End date and time<input type="datetime-local" className="h-10 w-full rounded-md border bg-background px-3" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} /></label>
-    <Input maxLength={255} aria-label="Location" placeholder="Location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} />
-    <select aria-label="Status" className="h-10 rounded-md border bg-background px-3 text-sm" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as ApiEvent["status"] })}>{["UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"].map((status) => <option key={status} value={status}>{status}</option>)}</select>
-    <Input maxLength={10000} aria-label="Registration information" placeholder="Registration information" value={form.registrationInfo} onChange={(event) => setForm({ ...form, registrationInfo: event.target.value })} />
-    <textarea required maxLength={10000} aria-label="Description" placeholder="Description" className="min-h-24 rounded-md border bg-background px-3 py-2 text-sm sm:col-span-2" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-    <div className="flex gap-2 sm:col-span-2"><Button disabled={saving}>{saving ? "Saving..." : "Save event"}</Button><Button type="button" variant="outline" onClick={cancel}>Cancel</Button></div>
+  return <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+    <label htmlFor="event-title" className="space-y-1.5 text-sm font-medium">Event title<Input id="event-title" required maxLength={255} placeholder="Event title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
+    <label htmlFor="event-organizer" className="space-y-1.5 text-sm font-medium">Organizer<Input id="event-organizer" maxLength={255} placeholder="Organizer" value={form.organizer} onChange={(event) => setForm({ ...form, organizer: event.target.value })} /></label>
+    <label htmlFor="event-start" className="space-y-1.5 text-sm font-medium">Start date and time<input id="event-start" required type="datetime-local" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal" value={form.startAt} onChange={(event) => setForm({ ...form, startAt: event.target.value })} /></label>
+    <label htmlFor="event-end" className="space-y-1.5 text-sm font-medium">End date and time <span className="font-normal text-muted-foreground">(optional)</span><input id="event-end" type="datetime-local" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal" value={form.endAt} onChange={(event) => setForm({ ...form, endAt: event.target.value })} /></label>
+    <label htmlFor="event-location" className="space-y-1.5 text-sm font-medium">Location<Input id="event-location" maxLength={255} placeholder="Location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} /></label>
+    <label htmlFor="event-status" className="space-y-1.5 text-sm font-medium">Status<select id="event-status" className="h-10 w-full rounded-md border bg-background px-3 text-sm font-normal" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as ApiEvent["status"] })}>{["DRAFT", "UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"].map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
+    <label htmlFor="event-deadline" className="space-y-1.5 text-sm font-medium">Registration deadline<input id="event-deadline" type="datetime-local" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal" value={form.registrationDeadline} onChange={(event) => setForm({ ...form, registrationDeadline: event.target.value })} /></label>
+    <label htmlFor="event-capacity" className="space-y-1.5 text-sm font-medium">Capacity (blank for unlimited)<Input id="event-capacity" type="number" min="0" step="1" value={form.capacity} onChange={(event) => setForm({ ...form, capacity: event.target.value })} /></label>
+    <label className="flex items-center gap-2 rounded-md border p-3 text-sm"><input type="checkbox" checked={form.isPaid} onChange={(event) => setForm({ ...form, isPaid: event.target.checked })} />Paid registration (simulated only)</label>
+    {form.isPaid && <label htmlFor="event-fee" className="space-y-1.5 text-sm font-medium">Registration fee (INR)<Input id="event-fee" required type="number" min="0" step="0.01" value={form.registrationFee} onChange={(event) => setForm({ ...form, registrationFee: event.target.value })} /></label>}
+    <label htmlFor="event-registration-info" className="space-y-1.5 text-sm font-medium sm:col-span-2">Registration information <span className="font-normal text-muted-foreground">(optional)</span><textarea id="event-registration-info" maxLength={10000} placeholder="How members can register or participate" className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" value={form.registrationInfo} onChange={(event) => setForm({ ...form, registrationInfo: event.target.value })} /></label>
+    <label htmlFor="event-description" className="space-y-1.5 text-sm font-medium sm:col-span-2">Description<textarea id="event-description" required maxLength={10000} placeholder="Describe the event" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+    <div className="flex gap-2 border-t pt-4 sm:col-span-2"><Button disabled={saving}>{saving ? "Saving..." : "Save event"}</Button><Button type="button" variant="outline" onClick={cancel}>Cancel</Button></div>
   </form>;
 }
 

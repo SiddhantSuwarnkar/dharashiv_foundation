@@ -49,41 +49,55 @@ Migration [`001_initial_schema.sql`](./server/src/db/migrations/001_initial_sche
 
 Phase 3 adds the separate, additive migration [`002_member_connections.sql`](./server/src/db/migrations/002_member_connections.sql). It creates only the `connections` table and its indexes; run it manually once against a database that already has the V1 tables. The migration stores requester/recipient, `PENDING` / `ACCEPTED` / `REJECTED` / `CANCELLED` state, and timestamps. A unique expression index over the unordered user pair prevents duplicate or reverse-direction relationships, and a check constraint prevents self-connections. Deleting either application account cascades its connection rows.
 
+Migration [`003_platform_upgrade.sql`](./server/src/db/migrations/003_platform_upgrade.sql) is an additive upgrade for an existing database that has migrations 001 and 002 applied. It adds profile biography/interests/visibility and private resume linkage; structured job requirements, deadlines, vacancy limits, hiring counts and application status history/reviewer notes; event draft/deadline/capacity and explicitly simulated payments; pinned announcements; and an audit log for admin role promotions. It creates supporting history/payment/audit tables without recreating the original 13 tables. This migration is not run by the server and has not been applied automatically.
+
+Before applying migration 003, verify that the target has both prior migrations, take a tested backup, and review the SQL. For an existing installation with 001 and 002 applied, apply 003 manually:
+
+```powershell
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/src/db/migrations/003_platform_upgrade.sql
+```
+
+For a fresh database, apply 001, 002, then 003 in that order. Do not run a migration already applied to the database. Do not run it against production or an unknown/shared database without an approved maintenance and rollback plan.
+
 For a database already running V1, back up the target and apply only the new migration using an operator-configured PostgreSQL connection string, for example:
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/src/db/migrations/002_member_connections.sql
 ```
 
-`psql` does not automatically load `server/.env`; configure `DATABASE_URL` securely in the operator shell first. For a fresh database, apply `001_initial_schema.sql` first and then `002_member_connections.sql`. Do not rerun `001_initial_schema.sql` against an initialized database. Verify the migration target and backup before applying it in any shared or production environment.
+`psql` does not automatically load `server/.env`; configure `DATABASE_URL` securely in the operator shell first. Do not rerun `001_initial_schema.sql` against an initialized database. Verify the migration target and backup before applying any migration in a shared or production environment.
 
 ## Roles and permissions
 
 - `SYSTEM_ADMIN`: administer members and categories; manage jobs, applications, events, registrations, announcements, and administrative notifications.
 - `GENERAL_MEMBER`: view and edit their own profile; upload their own profile image; browse active member names, manage their own connection requests and accepted connections, browse jobs and events, apply or register, read published announcements, and manage only their own notifications.
 
-Student, professional, and business classifications are profile information, not authorization roles. Member discovery is limited to active General Members and returns only a member ID and full name; emails, phone numbers, profile details and administrator/inactive accounts are not exposed. Connection requests are member-to-member only. Private messaging, student idea submissions, and WhatsApp broadcasts remain outside the current scope.
+Student, professional, and business classifications are profile information, not authorization roles. Member discovery is limited to active General Members. Public profile fields are redacted according to each member's visibility settings; email and phone are hidden unless explicitly enabled, and professional/education details are independently opt-in. Administrator and inactive accounts are not discoverable. Connection requests are member-to-member only. Private messaging, student idea submissions, and WhatsApp broadcasts remain outside the current scope.
 
 ## Implemented functionality
 
 - Supabase email/password and Google OAuth flows, email verification, password reset, logout, and account-status checks.
 - PostgreSQL registration, profile retrieval/editing, optional student/professional/business profile details, and database-backed business category choices.
-- Private uploads and authenticated downloads for profile images, job application resumes, and announcement attachments.
+- Private uploads and authenticated downloads for profile images, reusable member resumes, job application resumes, and announcement attachments.
 - Member discovery and a basic connection request lifecycle: send, accept, reject, cancel, list accepted connections, and remove a connection.
-- Admin-managed jobs and applications; admin-managed events and registrations; admin announcements and user-scoped notifications.
+- Admin-managed structured jobs and application status history/internal reviewer notes; admin-managed events and capacity-aware registrations with clearly simulated payment records; admin announcements and user-scoped notifications.
+- Admin member analytics, controlled active-member promotion with role-change audit history, and dedicated administration views for applications and registrations.
 - PostgreSQL-backed admin/member dashboards, category and member management, and validated server-side search, filtering, sorting, and pagination.
 - Express security headers, origin allowlisting, API request limits, authentication endpoint rate limits, centralized errors, and graceful PostgreSQL-backed startup/shutdown.
 
 ### API overview
 
 - Auth: `GET /api/auth/me`, `POST /api/auth/complete-registration`, and public `GET /api/auth/business-categories`.
-- Profile/files: `GET/PATCH /api/profile/me`, `GET /api/profile/business-categories`, profile-image upload/removal, and authorized `GET /api/files/:fileId`.
-- Jobs: `/api/jobs` and `/api/jobs/:jobId/applications`, with member application listing/withdrawal and admin review/status operations.
-- Events: `/api/events` and event registration endpoints, with member-scoped registration and admin attendance management.
+- Profile/files: `GET/PATCH /api/profile/me`, `GET /api/profile/business-categories`, profile-image and private-resume upload/removal, and authorized `GET /api/files/:fileId`.
+- Jobs: `/api/jobs` and `/api/jobs/:jobId/applications`, with structured job fields, profile/upload/link resume choices, member application listing/withdrawal, and admin review/status/history/hiring operations.
+- Events: `/api/events` and event registration endpoints, with deadlines/capacity, explicit confirmation for simulated payments, member-scoped registration, and admin attendance/payment-record management. Simulated transactions do not charge real money and must not be presented as payment-gateway transactions.
 - Announcements: `/api/announcements` for admin publishing and member read access, including admin attachment management.
 - Connections (active `GENERAL_MEMBER` only): `GET /api/connections/members`, `POST /api/connections/requests`, `GET /api/connections/requests/incoming`, `GET /api/connections/requests/outgoing`, `PATCH /api/connections/requests/:connectionId/accept`, `PATCH /api/connections/requests/:connectionId/reject`, `DELETE /api/connections/requests/:connectionId` to cancel an outgoing request, `GET /api/connections/accepted`, and `DELETE /api/connections/accepted/:connectionId` to remove an accepted connection.
 - Notifications: `/api/notifications` for the authenticated account's notifications and read state.
-- Admin: `/api/admin/dashboard`, `/api/admin/members`, `/api/admin/business-categories`, plus member detail/status and category CRUD endpoints.
+- Public member profiles: `GET /api/members` and `GET /api/members/:memberId` return active General Members after privacy redaction.
+- Admin: `/api/admin/dashboard`, `/api/admin/members`, `/api/admin/members/analytics`, `/api/admin/members/:memberId/promote`, `/api/admin/role-changes`, `/api/admin/applications`, `/api/admin/registrations`, and business-category management endpoints.
+
+Applying `003_platform_upgrade.sql` is required before using the profile visibility/resume controls, the richer job/event APIs, member analytics, or audited role promotion. Job applications store only private reviewer notes; member responses never include those notes. Only active System Admins can promote another active General Member, and each promotion is recorded in the role-change audit table.
 
 Protected API errors use a consistent `{ error: { code, message } }` response shape. List APIs validate pagination, filter, search, and sort query parameters and use server-side counts and allowlisted sort columns.
 
@@ -103,7 +117,7 @@ Prerequisites: a supported Node.js LTS release, npm, PostgreSQL, and a Supabase 
 
 2. Copy `.env.local.example` to `.env.local` and supply the Supabase project URL and **publishable** key. Set `NEXT_PUBLIC_API_URL=http://localhost:5000`.
 3. Copy `server/.env.example` to `server/.env`; set the local PostgreSQL connection values and matching Supabase URL/publishable key. Keep secrets in `.env`, which is ignored by Git.
-4. Create an empty local PostgreSQL database, then execute migrations `001_initial_schema.sql` and `002_member_connections.sql` in order, as described below.
+4. Create an empty local PostgreSQL database, then execute migrations `001_initial_schema.sql`, `002_member_connections.sql`, and `003_platform_upgrade.sql` in order, as described below. For an existing installation, execute only unapplied migrations after backing up and verifying the target.
 5. Provision one trusted `SYSTEM_ADMIN` through a DBA-controlled operation after verifying the operator's Supabase UID and active local account. Public registration never grants an admin role. Use that admin UI to add business categories before business-category registration is needed.
 6. Start the backend in one terminal:
 

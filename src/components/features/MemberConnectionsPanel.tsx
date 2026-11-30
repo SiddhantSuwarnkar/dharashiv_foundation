@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Clock3, UserRoundX, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
+import { MemberIdentityLink } from "@/components/features/MemberIdentityLink";
 import { apiRequest } from "@/lib/api";
 import type { ApiConnection, ApiData, ApiPage } from "@/types/api";
 
@@ -123,11 +124,11 @@ export function MemberConnectionsPanel() {
       ) : (
         <div className="space-y-3">
           {records.map((connection) => (
-            <Card key={connection.id}>
+            <Card key={connection.id} className="border-orange-100/80 shadow-sm">
               <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <div className="min-w-0">
-                  <h2 className="truncate font-semibold">{connection.member_name}</h2>
-                  <p className="mt-1 text-sm capitalize text-muted-foreground">
+                  <MemberIdentityLink memberId={connection.member_id} name={connection.member_name} />
+                  <p className="mt-2 text-sm capitalize text-muted-foreground">
                     {activeView === "connections"
                       ? `Connected ${new Date(connection.updated_at).toLocaleDateString()}`
                       : `Requested ${new Date(connection.created_at).toLocaleDateString()}`}

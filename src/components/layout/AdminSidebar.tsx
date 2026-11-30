@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { 
   LayoutDashboard, Search, Users, UserCheck,
   ListTree, Megaphone, Calendar, Bell, Network, Settings,
-  LogOut, Briefcase, UserCircle
+  LogOut, Briefcase, UserCircle, ClipboardList, BarChart3, UserCog
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppContext } from "@/context/AppContext";
@@ -37,6 +37,10 @@ export function AdminSidebar() {
     { href: "/admin/network", label: "My Network", icon: <Network className="w-5 h-5" /> },
     { href: "/admin/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
     { href: "/admin/jobs", label: "Jobs/Vacancies", icon: <Briefcase className="w-5 h-5" /> },
+    { href: "/admin/applications", label: "Applications", icon: <ClipboardList className="w-5 h-5" /> },
+    { href: "/admin/registrations", label: "Registrations", icon: <Calendar className="w-5 h-5" /> },
+    { href: "/admin/analytics", label: "Member Analytics", icon: <BarChart3 className="w-5 h-5" /> },
+    { href: "/admin/role-management", label: "Role Management", icon: <UserCog className="w-5 h-5" /> },
   ];
 
   const systemNav = [

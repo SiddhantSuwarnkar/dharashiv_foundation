@@ -1,15 +1,37 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, X } from "lucide-react";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
 import { useAppContext } from "@/context/AppContext";
 import { Avatar } from "@/components/ui/Avatar";
-import Link from "next/link";
+
+const adminNavigation = [
+  { href: "/admin", label: "Dashboard" },
+  { href: "/admin/discover", label: "Discover" },
+  { href: "/admin/members", label: "Members" },
+  { href: "/admin/pending", label: "Pending Approvals" },
+  { href: "/admin/categories", label: "Categories" },
+  { href: "/admin/network", label: "My Network" },
+  { href: "/admin/events", label: "Events" },
+  { href: "/admin/jobs", label: "Jobs/Vacancies" },
+  { href: "/admin/applications", label: "Applications" },
+  { href: "/admin/registrations", label: "Registrations" },
+  { href: "/admin/analytics", label: "Member Analytics" },
+  { href: "/admin/role-management", label: "Role Management" },
+  { href: "/admin/announcements", label: "Announcements" },
+  { href: "/admin/notifications", label: "Notifications" },
+  { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/profile", label: "My Profile" },
+];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { currentUser, applicationProfile, authLoading, profileCompletionRequired } = useAppContext();
   const router = useRouter();
+  const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -48,7 +70,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <AdminSidebar />
       <div className="md:pl-64 flex flex-col flex-1 dark bg-background text-foreground min-h-screen">
         <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8 justify-between">
-          <h1 className="text-xl font-semibold leading-6 text-foreground">Admin Console</h1>
+          <div className="flex items-center gap-3">
+            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted md:hidden" aria-label={mobileMenuOpen ? "Close admin navigation" : "Open admin navigation"} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+            <h1 className="text-lg font-semibold leading-6 text-foreground sm:text-xl">Admin Console</h1>
+          </div>
           <div className="flex items-center space-x-4">
             <Link href="/admin/profile" className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
               <div className="hidden lg:flex flex-col items-end">
@@ -63,6 +90,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
           </div>
         </header>
+        {mobileMenuOpen && <nav id="admin-mobile-navigation" aria-label="Admin navigation" className="grid grid-cols-2 gap-2 border-b bg-background p-3 md:hidden">
+          {adminNavigation.map((item) => {
+            const active = pathname === item.href;
+            return <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)} aria-current={active ? "page" : undefined} className={`rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+              {item.label}
+            </Link>;
+          })}
+        </nav>}
         <main className="flex-1 p-4 md:p-8">
           {children}
         </main>

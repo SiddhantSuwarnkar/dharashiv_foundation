@@ -1,5 +1,13 @@
 const express = require("express");
-const { businessCategories, me, removeProfileImage, updateMe, uploadProfileImage } = require("../controllers/profile");
+const {
+  businessCategories,
+  me,
+  removeProfileImage,
+  removeProfileResume,
+  updateMe,
+  uploadProfileImage,
+  uploadProfileResume,
+} = require("../controllers/profile");
 const { receiveUpload } = require("../middleware/upload");
 
 const router = express.Router();
@@ -9,5 +17,7 @@ router.patch("/me", updateMe);
 router.get("/business-categories", businessCategories);
 router.post("/me/profile-image", receiveUpload.single("file"), uploadProfileImage);
 router.delete("/me/profile-image/:fileId", removeProfileImage);
+router.post("/me/resume", receiveUpload.single("file"), uploadProfileResume);
+router.delete("/me/resume", removeProfileResume);
 
 module.exports = router;

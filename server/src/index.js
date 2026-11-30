@@ -12,6 +12,7 @@ const announcementRoutes = require("./routes/announcements");
 const notificationRoutes = require("./routes/notifications");
 const adminRoutes = require("./routes/admin");
 const connectionRoutes = require("./routes/connections");
+const memberRoutes = require("./routes/members");
 const { pool } = require("./config/db");
 const { authenticateUser, requireActiveAccount } = require("./middleware/auth");
 const handleError = require("./middleware/error-handler");
@@ -101,6 +102,7 @@ app.use("/api/announcements", announcementRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/connections", connectionRoutes);
+app.use("/api/members", memberRoutes);
 app.use("/api", (_req, res) => {
   res.status(404).json({
     error: { code: "not_found", message: "API endpoint not found." },

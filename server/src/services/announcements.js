@@ -4,7 +4,7 @@ const { purgeStagedFile, restoreStagedFile, stageStoredFile } = require("../stor
 const { notifyActiveMembers } = require("./notifications");
 
 const announcementStatuses = new Set(["DRAFT", "PUBLISHED", "UNPUBLISHED", "EXPIRED"]);
-const announcementFields = new Set(["title", "content", "status", "expiresAt"]);
+const announcementFields = new Set(["title", "content", "status", "expiresAt", "isPinned"]);
 
 function parseIsoDateTime(value, field) {
   if (typeof value !== "string" ||
@@ -31,11 +31,17 @@ function validateAnnouncement(input, partial = false) {
     if (input.expiresAt === null || input.expiresAt === "") result.expires_at = null;
     else result.expires_at = parseIsoDateTime(input.expiresAt, "expiresAt");
   }
+  if (Object.hasOwn(input, "isPinned")) {
+    if (typeof input.isPinned !== "boolean") {
+      throw new HttpError(400, "invalid_is_pinned", "isPinned must be a boolean.");
+    }
+    result.is_pinned = input.isPinned;
+  }
   return result;
 }
 
 function announcementSelect() {
-  return `SELECT a.id,a.created_by,a.title,a.content,a.published_at,a.expires_at,a.status,
+  return `SELECT a.id,a.created_by,a.title,a.content,a.published_at,a.expires_at,a.status,a.is_pinned,
                  a.created_at,a.updated_at,p.full_name AS author_name,
                  COALESCE((SELECT json_agg(json_build_object(
                    'id',f.id,'original_name',f.original_name,'mime_type',f.mime_type,
@@ -71,7 +77,7 @@ async function listAnnouncements(pool, user, query) {
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   const [records, count] = await Promise.all([
     pool.query(
-      `${announcementSelect()} ${where} ORDER BY ${ordering.column} ${ordering.direction} NULLS LAST,a.id ASC
+      `${announcementSelect()} ${where} ORDER BY a.is_pinned DESC,${ordering.column} ${ordering.direction} NULLS LAST,a.id ASC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset]
     ),
@@ -100,10 +106,10 @@ async function createAnnouncement(pool, userId, input) {
       throw new HttpError(400, "invalid_expiry", "A published announcement must expire in the future.");
     }
     const { rows } = await client.query(
-      `INSERT INTO announcements (created_by,title,content,status,published_at,expires_at)
-       VALUES ($1,$2,$3,$4,CASE WHEN $4::varchar='PUBLISHED' THEN NOW() END,$5)
-       RETURNING id,created_by,title,content,published_at,expires_at,status,created_at,updated_at`,
-      [userId, announcement.title, announcement.content, status, announcement.expires_at ?? null]
+      `INSERT INTO announcements (created_by,title,content,status,published_at,expires_at,is_pinned)
+       VALUES ($1,$2,$3,$4,CASE WHEN $4::varchar='PUBLISHED' THEN NOW() END,$5,$6)
+       RETURNING id,created_by,title,content,published_at,expires_at,status,is_pinned,created_at,updated_at`,
+      [userId, announcement.title, announcement.content, status, announcement.expires_at ?? null, announcement.is_pinned ?? false]
     );
     if (status === "PUBLISHED") {
       await notifyActiveMembers(client, "New announcement", announcement.title, "ANNOUNCEMENT", "ANNOUNCEMENT", rows[0].id);
@@ -143,7 +149,7 @@ async function updateAnnouncement(pool, id, input) {
     values.push(uuid(id));
     const { rows } = await client.query(
       `UPDATE announcements SET ${assignments.join(",")} WHERE id=$${values.length}
-       RETURNING id,created_by,title,content,published_at,expires_at,status,created_at,updated_at`,
+       RETURNING id,created_by,title,content,published_at,expires_at,status,is_pinned,created_at,updated_at`,
       values
     );
     if (announcement.status === "PUBLISHED" && beforeRows[0].status !== "PUBLISHED") {
