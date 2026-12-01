@@ -98,10 +98,10 @@ export function EntrepreneurCard({
   const effectiveMatch = matchPercentage ?? entrepreneur.matchPercentage;
 
   return (
-    <Card className="flex flex-col h-full overflow-hidden group border-zinc-200/90">
+    <Card className={`flex flex-col h-full overflow-hidden group border-zinc-200/90 ${compact ? "min-h-[345px]" : "min-h-[390px]"}`}>
       <div
         className={`relative border-b border-zinc-200/80 ${
-          compact ? "p-4 pb-3" : "p-5 sm:p-6 pb-4 sm:pb-5"
+          compact ? "p-5 pb-4" : "p-5 sm:p-6 pb-4 sm:pb-5"
         }`}
         style={{ background: headerBg }}
       >
@@ -158,18 +158,19 @@ export function EntrepreneurCard({
         </div>
       </div>
       
-      <CardContent className={compact ? "p-4 pb-3 pt-3" : "p-5 sm:p-6 pb-4 sm:pb-5"}>
-        {entrepreneur.recommendationReason && (
-          <div className={`flex items-center gap-1.5 rounded-lg bg-zinc-100 border border-zinc-200 px-2.5 py-1 text-zinc-900 font-medium ${compact ? "mb-2.5 text-[11px]" : "mb-3 text-xs"}`}>
-            <Sparkles className="h-3 w-3 shrink-0 text-primary" />
-            <span className="truncate">{entrepreneur.recommendationReason}</span>
-          </div>
-        )}
+      <CardContent className={`${compact ? "p-5 pb-4 pt-4 flex-1 flex flex-col justify-between" : "p-5 sm:p-6 pb-4 sm:pb-5 flex-1 flex flex-col justify-between"}`}>
         <div>
-          <h4 className={`font-semibold text-zinc-700 tracking-[0.07em] uppercase ${compact ? "text-[10px] mb-1.5" : "text-[11px] mb-2.5"}`}>
-            {isBusiness ? "Business Information" : isStudent ? "Education" : isProfessional ? "Professional Information" : "Information"}
-          </h4>
-          <div className={`text-zinc-900 ${compact ? "space-y-1.5 text-xs" : "space-y-2 text-[14px] sm:text-[15px]"}`}>
+          {entrepreneur.recommendationReason && (
+            <div className={`flex items-center gap-1.5 rounded-lg bg-zinc-100 border border-zinc-200 px-2.5 py-1.5 text-zinc-900 font-medium ${compact ? "mb-3 text-[11px]" : "mb-3.5 text-xs"}`}>
+              <Sparkles className="h-3 w-3 shrink-0 text-primary" />
+              <span className="truncate">{entrepreneur.recommendationReason}</span>
+            </div>
+          )}
+          <div>
+            <h4 className={`font-semibold text-zinc-700 tracking-[0.07em] uppercase ${compact ? "text-[10px] mb-2" : "text-[11px] mb-2.5"}`}>
+              {isBusiness ? "Business Information" : isStudent ? "Education" : isProfessional ? "Professional Information" : "Information"}
+            </h4>
+            <div className={`text-zinc-900 ${compact ? "space-y-2 text-xs" : "space-y-2.5 text-[14px] sm:text-[15px]"}`}>
             {isBusiness && (
               <>
                 <div className="flex items-center">
@@ -222,37 +223,40 @@ export function EntrepreneurCard({
               </div>
             )}
           </div>
+          </div>
         </div>
 
-        <div className={compact ? "my-3 border-t border-zinc-200/80" : "my-4 border-t border-zinc-200/80"}></div>
-
         <div>
-          <h4 className={`font-semibold text-zinc-700 tracking-[0.07em] uppercase ${compact ? "text-[10px] mb-1" : "text-[11px] mb-2"}`}>Looking For</h4>
-          <div className={`font-medium text-zinc-900 flex flex-wrap gap-[2px_6px] leading-snug ${compact ? "text-xs line-clamp-1" : "text-[14px]"}`}>
-            {entrepreneur.lookingFor && entrepreneur.lookingFor.length > 0 ? entrepreneur.lookingFor.map((item, i) => (
-              <span key={item} className="flex items-center whitespace-normal">
-                <span className="text-zinc-900">{item}</span>
-                {i < entrepreneur.lookingFor.length - 1 && <span className="text-zinc-300 ml-1.5 font-light">|</span>}
-              </span>
-            )) : (
-              <span className="text-zinc-900">Networking</span>
-            )}
+          <div className={compact ? "my-3.5 border-t border-zinc-200/80" : "my-4 border-t border-zinc-200/80"}></div>
+
+          <div>
+            <h4 className={`font-semibold text-zinc-700 tracking-[0.07em] uppercase ${compact ? "text-[10px] mb-1.5" : "text-[11px] mb-2"}`}>Looking For</h4>
+            <div className={`font-medium text-zinc-900 flex flex-wrap gap-[2px_6px] leading-snug ${compact ? "text-xs line-clamp-1" : "text-[14px]"}`}>
+              {entrepreneur.lookingFor && entrepreneur.lookingFor.length > 0 ? entrepreneur.lookingFor.map((item, i) => (
+                <span key={item} className="flex items-center whitespace-normal">
+                  <span className="text-zinc-900">{item}</span>
+                  {i < entrepreneur.lookingFor.length - 1 && <span className="text-zinc-300 ml-1.5 font-light">|</span>}
+                </span>
+              )) : (
+                <span className="text-zinc-900">Networking</span>
+              )}
+            </div>
           </div>
         </div>
       </CardContent>
 
-      <CardFooter className={`${compact ? "px-4 pb-4 pt-3 gap-2.5" : "px-5 sm:px-6 pb-5 sm:pb-6 pt-5 gap-3"} border-t border-zinc-200/80 flex bg-transparent mt-auto`}>
+      <CardFooter className={`${compact ? "px-5 pb-5 pt-4 gap-2.5" : "px-5 sm:px-6 pb-5 sm:pb-6 pt-5 gap-3"} border-t border-zinc-200/80 flex bg-transparent mt-auto`}>
         <Link 
           href={viewProfileHref}
           className={buttonVariants({
             variant: "outline",
-            className: `${compact ? "h-8 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-transparent border-zinc-300 text-zinc-900 hover:border-zinc-900 hover:bg-zinc-50 transition-all duration-200 hover:-translate-y-px`,
+            className: `${compact ? "h-9 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-transparent border-zinc-300 text-zinc-900 hover:border-zinc-900 hover:bg-zinc-50 transition-all duration-200 hover:-translate-y-px`,
           })}
         >
           View Profile
         </Link>
         <Button 
-          className={`${compact ? "h-8 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-primary text-white hover:bg-[#E65100] transition-all duration-200 hover:-translate-y-px`} 
+          className={`${compact ? "h-9 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-primary text-white hover:bg-[#E65100] transition-all duration-200 hover:-translate-y-px`} 
           variant={connectAction === "Accept" ? "default" : (connectDisabled ? "secondary" : "default")}
           disabled={connectDisabled}
           onClick={handleConnect}

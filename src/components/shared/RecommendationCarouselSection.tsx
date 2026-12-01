@@ -259,7 +259,7 @@ export function RecommendationCarouselSection({
           {[1, 2, 3, 4, 5, 6].map((skeleton) => (
             <div
               key={skeleton}
-              className="h-64 rounded-2xl border border-zinc-200 bg-card p-5 animate-pulse space-y-3"
+              className="h-[345px] rounded-2xl border border-zinc-200 bg-card p-5 animate-pulse space-y-4"
             >
               <div className="flex items-center gap-3">
                 <div className="h-11 w-11 rounded-full bg-zinc-200 shrink-0" />
