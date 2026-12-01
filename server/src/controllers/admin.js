@@ -26,6 +26,9 @@ async function analytics(req, res) {
 async function promoteMember(req, res) {
   res.json({ data: await service.promoteMember(pool(req), req.params.memberId, req.user.localUserId) });
 }
+async function demoteMember(req, res) {
+  res.json({ data: await service.demoteMember(pool(req), req.params.memberId, req.user.localUserId) });
+}
 async function roleChanges(req, res) {
   res.json(await service.listRoleChanges(pool(req), req.query));
 }
@@ -57,6 +60,7 @@ module.exports = {
   createCategory,
   dashboard,
   deleteCategory,
+  demoteMember,
   memberDetails,
   members,
   memberStatus,

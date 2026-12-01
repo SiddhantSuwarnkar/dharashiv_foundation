@@ -1,3 +1,5 @@
+const { computeProfileCompletion } = require("./profile");
+
 const registrationCategories = new Set([
   "business",
   "student",
@@ -157,12 +159,20 @@ async function completeRegistration({ pool, user, input }) {
         }
       }
 
+      const initialCompletion = computeProfileCompletion({
+        ...profile,
+        business_profile: businessCategoryId
+          ? { business_type: profile.businessType }
+          : null,
+      });
+
       const { rows } = await client.query(
         `INSERT INTO profiles (
            id, registration_category, full_name, village, taluka, district,
-           current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile, email
+           current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile,
+           email, profile_completion_percent
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING id, registration_category, full_name, village, taluka, district,
                    current_city, TO_CHAR(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
                    gender, whatsapp_mobile, calling_mobile,
@@ -180,6 +190,7 @@ async function completeRegistration({ pool, user, input }) {
           profile.whatsappMobile,
           profile.callingMobile,
           user.email,
+          initialCompletion,
         ]
       );
       savedProfile = rows[0];

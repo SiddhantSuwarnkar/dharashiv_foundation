@@ -12,14 +12,18 @@ interface ProfileCompletionNudgeProps {
 }
 
 export function ProfileCompletionNudge({ role }: ProfileCompletionNudgeProps) {
-  const { currentUser, entrepreneurs } = useAppContext();
+  const { currentUser, applicationProfile, entrepreneurs } = useAppContext();
   
   if (!currentUser) return null;
   
   const currentProfile = entrepreneurs.find(e => e.id === currentUser.id);
-  if (!currentProfile) return null;
-  
-  const completion = calculateProfileCompletion(currentProfile);
+  const completion =
+    typeof applicationProfile?.profile_completion_percent === "number"
+      ? applicationProfile.profile_completion_percent
+      : currentProfile
+        ? calculateProfileCompletion(currentProfile)
+        : 0;
+  if (!applicationProfile && !currentProfile) return null;
   
   if (completion >= 100) return null;
 

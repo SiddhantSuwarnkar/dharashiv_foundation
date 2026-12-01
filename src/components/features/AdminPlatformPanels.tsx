@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { apiRequest } from "@/lib/api";
+import { useAppContext } from "@/context/AppContext";
 import type { ApiData, ApiEvent, ApiJobApplication, ApiPage } from "@/types/api";
 
 interface AdminRegistration {
@@ -445,16 +446,19 @@ export function AdminAnalyticsPanel() {
 }
 
 export function AdminRoleChangesPanel() {
+  const { currentUser } = useAppContext();
   const [members, setMembers] = useState<AdminMember[]>([]);
   const [changes, setChanges] = useState<RoleChange[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [actingId, setActingId] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       const [memberResult, roleResult] = await Promise.all([
-        apiRequest<ApiPage<AdminMember>>(`/api/admin/members?status=ACTIVE&search=${encodeURIComponent(search)}&page=1&limit=20`),
+        apiRequest<ApiPage<AdminMember>>(`/api/admin/members?status=ACTIVE&search=${encodeURIComponent(search)}&page=1&limit=100`),
         apiRequest<ApiPage<RoleChange>>("/api/admin/role-changes?page=1&limit=20"),
       ]);
       setMembers(memberResult.data);
@@ -466,27 +470,110 @@ export function AdminRoleChangesPanel() {
       setLoading(false);
     }
   }, [search]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
   async function promote(member: AdminMember) {
-    if (!window.confirm(`Promote ${member.full_name} to System Admin? This grants administrative access.`)) return;
+    if (!window.confirm(`Make ${member.full_name} a System Admin? This grants administrative access.`)) return;
+    setActingId(member.id);
+    setError(null);
+    setNotice(null);
     try {
       await apiRequest(`/api/admin/members/${member.id}/promote`, { method: "POST" });
-      setNotice(`${member.full_name} was promoted. The change was recorded in the audit history.`);
+      setNotice(`${member.full_name} is now a System Admin. The change was recorded in the audit history.`);
       await load();
     } catch (promoteError) {
       setError(promoteError instanceof Error ? promoteError.message : "Unable to promote this member.");
+    } finally {
+      setActingId(null);
     }
   }
+
+  async function demote(member: AdminMember) {
+    if (!window.confirm(`Remove System Admin access for ${member.full_name}? They will return to General Member.`)) return;
+    setActingId(member.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest(`/api/admin/members/${member.id}/demote`, { method: "POST" });
+      setNotice(`Removed System Admin role from ${member.full_name}. The change was recorded in the audit history.`);
+      await load();
+    } catch (demoteError) {
+      setError(demoteError instanceof Error ? demoteError.message : "Unable to remove admin role.");
+    } finally {
+      setActingId(null);
+    }
+  }
+
+  const adminMembers = members.filter((member) => member.role === "SYSTEM_ADMIN");
+  const generalMembers = members.filter((member) => member.role === "GENERAL_MEMBER");
+
   return <section className="mx-auto max-w-6xl space-y-5">
-    <header><h1 className="text-2xl font-bold">Role management</h1><p className="mt-1 text-sm text-muted-foreground">Promote active General Members and review the audited role-change log.</p></header>
+    <header><h1 className="text-2xl font-bold">Role management</h1><p className="mt-1 text-sm text-muted-foreground">Grant or remove System Admin access for active members and review the audited role-change log.</p></header>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-    <Card><CardHeader><CardTitle>Active members</CardTitle></CardHeader><CardContent className="space-y-3"><Input aria-label="Search active members" placeholder="Search active members" value={search} onChange={(event) => { setLoading(true); setSearch(event.target.value); }} />
-      {loading ? <p role="status">Loading members...</p> : members.filter((member) => member.role === "GENERAL_MEMBER").length === 0 ? <p className="text-sm text-muted-foreground">No active General Members found.</p> : members.filter((member) => member.role === "GENERAL_MEMBER").map((member) => <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3 last:border-0"><div><p className="font-medium">{member.full_name}</p><p className="text-sm text-muted-foreground">{member.email} · {member.registration_category} · {member.current_city ?? "Location not provided"}</p></div><Button size="sm" variant="outline" onClick={() => void promote(member)}>Promote to System Admin</Button></div>)}
-    </CardContent></Card>
-    <Card><CardHeader><CardTitle>Role-change audit log</CardTitle></CardHeader><CardContent className="divide-y">{changes.length === 0 ? <p className="text-sm text-muted-foreground">No role changes recorded.</p> : changes.map((item) => <p key={item.id} className="py-3 text-sm"><strong>{item.target_name}</strong>: {item.previous_role} → {item.new_role} · by {item.changed_by_name} · {new Date(item.changed_at).toLocaleString()}</p>)}</CardContent></Card>
+    <Input aria-label="Search active members" placeholder="Search active members by name, email, or city..." value={search} onChange={(event) => { setLoading(true); setSearch(event.target.value); }} />
+
+    <Card>
+      <CardHeader><CardTitle>System Administrators ({adminMembers.length})</CardTitle></CardHeader>
+      <CardContent className="divide-y">
+        {loading ? <p role="status" className="py-3 text-sm text-muted-foreground">Loading administrators...</p> : adminMembers.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No matching System Administrators found.</p> : adminMembers.map((member) => {
+          const isSelf = member.id === currentUser?.id;
+          return (
+            <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-medium">{member.full_name}</p>
+                  <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[10px]">Admin</Badge>
+                  {isSelf && <Badge variant="outline" className="text-[10px]">You</Badge>}
+                </div>
+                <p className="text-sm text-muted-foreground">{member.email} · {member.registration_category} · {member.current_city ?? "Location not provided"}</p>
+              </div>
+              {isSelf ? (
+                <span className="text-xs text-muted-foreground font-medium">Current admin session</span>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-red-300 text-red-600 hover:bg-red-50"
+                  disabled={actingId === member.id}
+                  onClick={() => void demote(member)}
+                >
+                  {actingId === member.id ? "Updating..." : "Remove Admin"}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader><CardTitle>Active General Members ({generalMembers.length})</CardTitle></CardHeader>
+      <CardContent className="divide-y">
+        {loading ? <p role="status" className="py-3 text-sm text-muted-foreground">Loading members...</p> : generalMembers.length === 0 ? <p className="py-3 text-sm text-muted-foreground">No active General Members found.</p> : generalMembers.map((member) => (
+          <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+            <div>
+              <p className="font-medium">{member.full_name}</p>
+              <p className="text-sm text-muted-foreground">{member.email} · {member.registration_category} · {member.current_city ?? "Location not provided"}</p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-primary text-primary hover:bg-orange-50"
+              disabled={actingId === member.id}
+              onClick={() => void promote(member)}
+            >
+              {actingId === member.id ? "Updating..." : "Make Admin"}
+            </Button>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+
+    <Card><CardHeader><CardTitle>Role-change audit log</CardTitle></CardHeader><CardContent className="divide-y">{changes.length === 0 ? <p className="text-sm text-muted-foreground">No role changes recorded.</p> : changes.map((item) => <p key={item.id} className="py-3 text-sm"><strong>{item.target_name}</strong>: {item.previous_role === "SYSTEM_ADMIN" ? "Admin" : "General Member"} → {item.new_role === "SYSTEM_ADMIN" ? "Admin" : "General Member"} · by {item.changed_by_name} · {new Date(item.changed_at).toLocaleString()}</p>)}</CardContent></Card>
   </section>;
 }

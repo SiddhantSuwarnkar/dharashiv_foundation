@@ -398,28 +398,42 @@ export function MemberDashboard() {
       </div>
 
       {/* 6. Community Updates */}
-      {announcementsCount > 0 && (
-        <div className="mt-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
-              Community Updates
+      <div className="mt-12">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
+            Community Updates
+            {!loading && (
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
                 {announcementsCount}
               </span>
-            </h2>
-            <Link
-              href="/member/announcements"
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              View All
-            </Link>
+            )}
+          </h2>
+          <Link
+            href="/member/announcements"
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            View All
+          </Link>
+        </div>
+        {loading ? (
+          <div role="status" className="space-y-3 rounded-2xl border border-border/60 bg-card p-6 animate-pulse">
+            {[1, 2].map((item) => (
+              <div key={item} className="space-y-2 py-2 border-b last:border-0">
+                <div className="h-4 w-24 rounded bg-muted" />
+                <div className="h-5 w-2/3 rounded bg-muted" />
+                <div className="h-3 w-full rounded bg-muted" />
+              </div>
+            ))}
+            <span className="sr-only">Loading community updates...</span>
           </div>
+        ) : allAnnouncements.length > 0 ? (
           <Card variant="ivory" className="overflow-hidden">
             {allAnnouncements.map((e, index, arr) => (
-              <div
+              <Link
                 key={e.id}
+                href="/member/announcements"
                 className={cn(
-                  "p-6 hover:bg-orange-50/30 transition-colors duration-200",
+                  "block p-6 hover:bg-orange-50/30 transition-colors duration-200",
                   index < arr.length - 1 ? "border-b border-[#E8E3DD]" : "",
                   e.category.toUpperCase().includes("IMPORTANT") ||
                     e.category.toUpperCase().includes("FOUNDATION")
@@ -455,11 +469,19 @@ export function MemberDashboard() {
                     year: "numeric",
                   })}
                 </div>
-              </div>
+              </Link>
             ))}
           </Card>
-        </div>
-      )}
+        ) : (
+          <div className="text-center py-12 border border-dashed border-orange-200/60 rounded-2xl bg-card shadow-sm">
+            <div className="mx-auto h-12 w-12 bg-orange-100 rounded-full flex items-center justify-center mb-4">
+              <Megaphone className="h-6 w-6 text-primary" />
+            </div>
+            <h3 className="text-lg font-medium mb-1">No community updates yet</h3>
+            <p className="text-sm text-muted-foreground">Foundation announcements will appear here once published.</p>
+          </div>
+        )}
+      </div>
 
       {/* 7. Jobs Near You */}
       {jobsCount > 0 && (

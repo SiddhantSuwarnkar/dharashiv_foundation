@@ -8,6 +8,7 @@ const jobs = require("../src/services/jobs");
 const members = require("../src/services/members");
 const notifications = require("../src/services/notifications");
 const profile = require("../src/services/profile");
+const { computeProfileCompletion } = profile;
 const { handleError, HttpError } = require("../src/lib/errors");
 const { pool } = require("../src/config/db");
 const announcementRoutes = require("../src/routes/announcements");
@@ -432,6 +433,80 @@ test("admin promotion requires an active member and writes a role-change audit",
   assert.ok(pool.queries.some(({ sql }) => sql.includes("UPDATE users SET role='SYSTEM_ADMIN'")));
   assert.ok(pool.queries.some(({ sql }) => sql.includes("INSERT INTO system_role_change_audit")));
   assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
+});
+
+test("admin demotion removes System Admin role, writes audit, and protects self or last admin", async () => {
+  const targetAdminId = "9d3e8b99-1716-4d3e-83c0-25cc8443d6c6";
+  const actorAdminId = "b5a7655e-14af-4e16-bc37-1573c820b80d";
+
+  await assert.rejects(
+    admin.demoteMember(fakePool(() => ({ rows: [] })), actorAdminId, actorAdminId),
+    (error) => error instanceof HttpError && error.status === 400 && error.code === "self_demotion_forbidden"
+  );
+
+  const pool = fakePool(() => ({ rows: [] }), (sql, values) => {
+    if (sql.includes("SELECT id,role,status FROM users WHERE id=$1")) {
+      return { rows: [{ id: values[0], role: "SYSTEM_ADMIN", status: "ACTIVE" }] };
+    }
+    if (sql.includes("COUNT(*)::int AS admin_count")) {
+      return { rows: [{ admin_count: 2 }] };
+    }
+    if (sql.startsWith("INSERT INTO system_role_change_audit")) {
+      return { rows: [{ id: "audit-demote-id", previous_role: "SYSTEM_ADMIN", new_role: "GENERAL_MEMBER" }] };
+    }
+    return { rows: [] };
+  });
+
+  const result = await admin.demoteMember(pool, targetAdminId, actorAdminId);
+  assert.equal(result.id, "audit-demote-id");
+  assert.ok(pool.queries.some(({ sql }) => sql.includes("UPDATE users SET role='GENERAL_MEMBER'")));
+  assert.ok(pool.queries.some(({ sql }) => sql.includes("INSERT INTO system_role_change_audit")));
+  assert.ok(pool.queries.some(({ sql }) => sql === "COMMIT"));
+});
+
+test("profile completion ignores visibility preferences and increases incrementally with optional fields", () => {
+  const baseProfile = {
+    full_name: "Arjun Sutar",
+    village: "Dharashiv",
+    taluka: "Dharashiv",
+    district: "Dharashiv",
+    current_city: "Pune",
+    date_of_birth: "2000-01-01",
+    gender: "Male",
+    whatsapp_mobile: "9999999999",
+    calling_mobile: "9999999999",
+    registration_category: "student",
+    profile_visibility: { profile: false, email: false, phone: false, professional: false, education: false },
+  };
+  const initialScore = computeProfileCompletion(baseProfile);
+  assert.equal(initialScore, 45);
+
+  const afterVisibilityChange = computeProfileCompletion({
+    ...baseProfile,
+    profile_visibility: { profile: true, email: true, phone: true, professional: true, education: true },
+  });
+  assert.equal(afterVisibilityChange, 45);
+
+  const afterBiography = computeProfileCompletion({
+    ...baseProfile,
+    biography: "Computer science student.",
+  });
+  assert.equal(afterBiography, 55);
+
+  const fullStudent = computeProfileCompletion({
+    ...baseProfile,
+    profile_image_file_id: "img-id",
+    biography: "Computer science student.",
+    interests: "AI, Web",
+    resume_file_id: "resume-id",
+    student_profile: {
+      college_institution: "VIT Pune",
+      course_degree: "BTech",
+      branch_department: "CS",
+      class_year: "Third Year",
+    },
+  });
+  assert.equal(fullStudent, 100);
 });
 
 test("profile upload validates real file signature, declared MIME, and size", () => {

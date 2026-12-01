@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { apiRequest } from "@/lib/api";
+import { useAppContext } from "@/context/AppContext";
 import type { ApiPage } from "@/types/api";
 
 export type MemberType = "member" | "professional" | "business" | "student" | "admin";
@@ -39,6 +40,7 @@ function resolveMemberType(role: string, category: string): MemberType {
 }
 
 export function AdminMembersPanel() {
+  const { currentUser } = useAppContext();
   const [members, setMembers] = useState<AdminMemberItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -245,6 +247,29 @@ export function AdminMembersPanel() {
     setSelectedTaluka("All");
     setSelectedMemberType("All");
     setSortBy("recommended");
+  };
+
+  // Role Toggle (Make Admin / Remove Admin)
+  const handleRoleToggle = async (member: AdminMemberItem) => {
+    const isAdmin = member.role === "SYSTEM_ADMIN";
+    const actionLabel = isAdmin ? "remove System Admin access from" : "make";
+    const suffix = isAdmin ? "" : " a System Admin";
+    if (!window.confirm(`Are you sure you want to ${actionLabel} ${member.full_name}${suffix}?`)) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest(`/api/admin/members/${member.id}/${isAdmin ? "demote" : "promote"}`, {
+        method: "POST",
+      });
+      setNotice(
+        isAdmin
+          ? `Removed System Admin role from ${member.full_name}.`
+          : `${member.full_name} is now a System Admin.`
+      );
+      await loadMembers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update member role.");
+    }
   };
 
   // Status Change (Activate / Deactivate)
@@ -564,6 +589,21 @@ export function AdminMembersPanel() {
                             <Edit className="h-4 w-4 text-muted-foreground hover:text-primary" />
                           </Button>
 
+                          {member.status === "ACTIVE" && member.id !== currentUser?.id && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={`h-8 text-xs font-medium ${
+                                member.role === "SYSTEM_ADMIN"
+                                  ? "border-red-300 text-red-600 hover:bg-red-50"
+                                  : "border-primary/40 text-primary hover:bg-orange-50"
+                              }`}
+                              onClick={() => void handleRoleToggle(member)}
+                            >
+                              {member.role === "SYSTEM_ADMIN" ? "Remove Admin" : "Make Admin"}
+                            </Button>
+                          )}
+
                           <select
                             className="h-8 rounded border border-input bg-background px-2 text-xs outline-none cursor-pointer"
                             value={member.status === "ACTIVE" ? "Active" : "Inactive"}
@@ -636,9 +676,10 @@ function MemberFormModal({
     setError(null);
     try {
       if (initialData) {
-        // If promoted to admin
         if (formData.memberType === "admin" && initialData.role !== "SYSTEM_ADMIN") {
           await apiRequest(`/api/admin/members/${initialData.id}/promote`, { method: "POST" });
+        } else if (formData.memberType !== "admin" && initialData.role === "SYSTEM_ADMIN") {
+          await apiRequest(`/api/admin/members/${initialData.id}/demote`, { method: "POST" });
         }
       }
       onSuccess();

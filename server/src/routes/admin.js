@@ -7,6 +7,7 @@ router.use(authorizeRoles("SYSTEM_ADMIN"));
 router.get("/dashboard", controller.dashboard);
 router.get("/members/analytics", controller.analytics);
 router.post("/members/:memberId/promote", controller.promoteMember);
+router.post("/members/:memberId/demote", controller.demoteMember);
 router.get("/members", controller.members);
 router.get("/members/:memberId", controller.memberDetails);
 router.patch("/members/:memberId/status", controller.memberStatus);

@@ -23,6 +23,87 @@ const profileColumns = {
 };
 const profileVisibilityFields = new Set(["profile", "email", "phone", "professional", "education"]);
 
+function hasText(value) {
+  return typeof value === "string" ? value.trim().length > 0 : Boolean(value);
+}
+
+/**
+ * Computes profile completion percentage (0..100) from substantive profile
+ * details only — visibility preferences never inflate completion.
+ * - 9 required basic fields: 45% (5% each)
+ * - 4 optional core fields (photo, biography, interests, resume): 40% (10% each)
+ * - Category-specific optional details: up to 15%
+ */
+function computeProfileCompletion(profile) {
+  if (!profile) return 0;
+
+  const coreRequired = [
+    profile.full_name ?? profile.fullName,
+    profile.village,
+    profile.taluka,
+    profile.district,
+    profile.current_city ?? profile.currentCity,
+    profile.date_of_birth ?? profile.dateOfBirth,
+    profile.gender,
+    profile.whatsapp_mobile ?? profile.whatsappMobile,
+    profile.calling_mobile ?? profile.callingMobile,
+  ];
+  const coreScore = coreRequired.filter(hasText).length * 5;
+
+  let optionalCoreScore = 0;
+  if (hasText(profile.profile_image_file_id)) optionalCoreScore += 10;
+  if (hasText(profile.biography)) optionalCoreScore += 10;
+  if (hasText(profile.interests)) optionalCoreScore += 10;
+  if (hasText(profile.resume_file_id)) optionalCoreScore += 10;
+
+  const category = profile.registration_category ?? profile.registrationCategory;
+  let categoryFields = [];
+  if (category === "student") {
+    const sp = profile.student_profile;
+    categoryFields = [
+      sp?.college_institution,
+      sp?.course_degree,
+      sp?.branch_department,
+      sp?.class_year,
+    ];
+  } else if (category === "business") {
+    const bp = profile.business_profile;
+    categoryFields = [
+      bp?.business_name,
+      bp?.business_type,
+      bp?.business_description,
+      bp?.website,
+    ];
+  } else {
+    const pp = profile.professional_profile;
+    categoryFields = [
+      pp?.designation,
+      pp?.organization,
+      pp?.professional_category,
+      pp?.experience,
+      pp?.skills,
+    ];
+  }
+
+  const categoryFilled = categoryFields.filter(hasText).length;
+  const categoryScore = categoryFields.length
+    ? Math.round((categoryFilled / categoryFields.length) * 15)
+    : 0;
+
+  return Math.min(100, Math.max(0, coreScore + optionalCoreScore + categoryScore));
+}
+
+async function syncProfileCompletion(client, userId) {
+  const fullProfile = await getProfile(client, userId);
+  if (!fullProfile) return 0;
+  const percent = computeProfileCompletion(fullProfile);
+  await client.query(
+    "UPDATE profiles SET profile_completion_percent = $1 WHERE id = $2",
+    [percent, userId]
+  );
+  return percent;
+}
+
 function validateDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new HttpError(400, "invalid_date", "Date of birth must use YYYY-MM-DD.");
@@ -156,20 +237,7 @@ async function updateProfile(databasePool, userId, input) {
     }
 
     if (updates.length) {
-      const completionFields = [
-        input.fullName ?? current.full_name,
-        input.village ?? current.village,
-        input.taluka ?? current.taluka,
-        input.district ?? current.district,
-        input.currentCity ?? current.current_city,
-        input.dateOfBirth ?? current.date_of_birth,
-        input.gender ?? current.gender,
-        input.whatsappMobile ?? current.whatsapp_mobile,
-        input.callingMobile ?? current.calling_mobile,
-      ];
-      const completion = Math.round(completionFields.filter(Boolean).length / completionFields.length * 100);
-      values.push(completion);
-      updates.push(`profile_completion_percent = $${values.length}`, "updated_at = NOW()");
+      updates.push("updated_at = NOW()");
       values.push(userId);
       await client.query(
         `UPDATE profiles SET ${updates.join(", ")} WHERE id = $${values.length}`,
@@ -243,6 +311,7 @@ async function updateProfile(databasePool, userId, input) {
       }
     }
 
+    await syncProfileCompletion(client, userId);
     await client.query("COMMIT");
     return getProfile(databasePool, userId);
   } catch (error) {
@@ -287,6 +356,7 @@ async function replaceProfileImage(databasePool, userId, file) {
     if (rows.length) {
       await client.query("DELETE FROM files WHERE id = ANY($1::uuid[])", [rows.map((fileRow) => fileRow.id)]);
     }
+    await syncProfileCompletion(client, userId);
     await client.query("COMMIT");
   } catch (error) {
     try { await client.query("ROLLBACK"); }
@@ -335,6 +405,7 @@ async function deleteProfileImage(databasePool, userId, fileId) {
     if (!rows[0]) throw new HttpError(404, "file_not_found", "Profile image not found.");
     staged = await stageStoredFile(rows[0].storage_path);
     await client.query("DELETE FROM files WHERE id=$1", [rows[0].id]);
+    await syncProfileCompletion(client, userId);
     await client.query("COMMIT");
   } catch (error) {
     try { await client.query("ROLLBACK"); }
@@ -392,6 +463,7 @@ async function replaceProfileResume(databasePool, userId, file) {
         await client.query("DELETE FROM files WHERE id=$1", [oldFile.id]);
       }
     }
+    await syncProfileCompletion(client, userId);
     await client.query("COMMIT");
   } catch (error) {
     try { await client.query("ROLLBACK"); }
@@ -438,6 +510,7 @@ async function deleteProfileResume(databasePool, userId) {
       staged = await stageStoredFile(rows[0].storage_path);
       await client.query("DELETE FROM files WHERE id=$1", [rows[0].id]);
     }
+    await syncProfileCompletion(client, userId);
     await client.query("COMMIT");
   } catch (error) {
     try { await client.query("ROLLBACK"); }
@@ -491,6 +564,7 @@ async function getAuthorizedFile(databasePool, user, fileId) {
 }
 
 module.exports = {
+  computeProfileCompletion,
   deleteProfileImage,
   deleteProfileResume,
   getAuthorizedFile,
