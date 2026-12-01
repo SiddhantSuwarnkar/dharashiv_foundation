@@ -419,7 +419,6 @@ export function MemberDiscoveryPanel() {
               <EntrepreneurCard
                 key={person.id}
                 entrepreneur={person}
-                matchPercentage={mode !== "social" ? person.matchPercentage : undefined}
               />
             ))}
           </div>

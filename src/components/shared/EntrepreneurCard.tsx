@@ -20,11 +20,9 @@ const headerVariants = [
 
 export function EntrepreneurCard({
   entrepreneur,
-  matchPercentage,
   compact = false,
 }: {
   entrepreneur: Entrepreneur;
-  matchPercentage?: number;
   compact?: boolean;
 }) {
   const { currentUser, connections, sendConnectionRequest, acceptConnectionRequest, openChat } = useAppContext();
@@ -95,8 +93,6 @@ export function EntrepreneurCard({
         ? "/admin/members"
         : "/member/discover";
 
-  const effectiveMatch = matchPercentage ?? entrepreneur.matchPercentage;
-
   return (
     <Card className={`flex flex-col h-full overflow-hidden group border-zinc-200/90 ${compact ? "min-h-[345px]" : "min-h-[390px]"}`}>
       <div
@@ -106,12 +102,6 @@ export function EntrepreneurCard({
         style={{ background: headerBg }}
       >
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent opacity-80"></div>
-        
-        {effectiveMatch && (
-          <div className={`absolute ${compact ? "top-3 right-3" : "top-4 right-4"}`}>
-            <Badge variant="success" className="bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]/60 text-[10px] px-2 py-0.5">{effectiveMatch}% Match</Badge>
-          </div>
-        )}
 
         <div className={`flex items-start ${compact ? "space-x-3" : "space-x-3.5 sm:space-x-4"}`}>
           <div className="relative shrink-0">

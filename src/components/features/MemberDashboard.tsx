@@ -193,7 +193,6 @@ export function MemberDashboard() {
         mode="opportunities"
         title="Opportunities"
         viewAllHref="/member/discover?mode=opportunities"
-        showMatchPercentage
         onCountLoaded={handleOpportunitiesCount}
       />
 

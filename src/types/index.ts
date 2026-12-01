@@ -68,7 +68,6 @@ export interface Entrepreneur {
   memberSince: string;
   status: MemberStatus;
   recommendationReason?: string;
-  matchPercentage?: number;
 }
 
 export interface Connection {

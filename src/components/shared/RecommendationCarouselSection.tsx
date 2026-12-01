@@ -17,7 +17,6 @@ interface RecommendationCarouselSectionProps {
   mode: "social" | "opportunities";
   title: string;
   viewAllHref?: string;
-  showMatchPercentage?: boolean;
   onCountLoaded?: (count: number) => void;
 }
 
@@ -31,7 +30,6 @@ export function RecommendationCarouselSection({
   mode,
   title,
   viewAllHref,
-  showMatchPercentage = false,
   onCountLoaded,
 }: RecommendationCarouselSectionProps) {
   const { currentUser } = useAppContext();
@@ -42,6 +40,7 @@ export function RecommendationCarouselSection({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState<"next" | "prev">("next");
   const [fetchError, setFetchError] = useState(false);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -190,18 +189,21 @@ export function RecommendationCarouselSection({
 
   const handlePageChange = async (direction: -1 | 1) => {
     if (direction === -1 && canGoLeft) {
+      setSlideDirection("prev");
       setPageIndex(safePageIndex - 1);
       return;
     }
     if (direction === 1) {
       const nextIdx = safePageIndex + 1;
       if (nextIdx < totalPages) {
+        setSlideDirection("next");
         setPageIndex(nextIdx);
         if (nextIdx >= totalPages - 1 && hasMore && !fetchingMoreRef.current) {
           void loadMore();
         }
       } else if (hasMore && !fetchingMoreRef.current) {
         await loadMore();
+        setSlideDirection("next");
         setPageIndex((curr) => curr + 1);
       }
     }
@@ -316,22 +318,16 @@ export function RecommendationCarouselSection({
 
           <div className="overflow-hidden">
             <div
-              className="flex transition-transform duration-300 ease-out"
-              style={{ transform: `translateX(-${safePageIndex * 100}%)` }}
+              key={safePageIndex}
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 py-1 content-start animate-in fade-in duration-300 ${
+                slideDirection === "next" ? "slide-in-from-right-4" : "slide-in-from-left-4"
+              }`}
             >
-              {pages.map((pageItems, idx) => (
-                <div
-                  key={idx}
-                  className="w-full shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 py-1"
-                >
-                  {pageItems.map((person) => (
-                    <EntrepreneurCard
-                      key={person.id}
-                      entrepreneur={person}
-                      matchPercentage={showMatchPercentage ? person.matchPercentage : undefined}
-                    />
-                  ))}
-                </div>
+              {(pages[safePageIndex] || []).map((person) => (
+                <EntrepreneurCard
+                  key={person.id}
+                  entrepreneur={person}
+                />
               ))}
             </div>
           </div>
@@ -342,7 +338,10 @@ export function RecommendationCarouselSection({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setPageIndex(idx)}
+                  onClick={() => {
+                    setSlideDirection(idx >= safePageIndex ? "next" : "prev");
+                    setPageIndex(idx);
+                  }}
                   aria-label={`Go to ${title} page ${idx + 1}`}
                   className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                     idx === safePageIndex ? "w-6 bg-zinc-900" : "w-2 bg-zinc-300 hover:bg-zinc-500"
