@@ -471,7 +471,7 @@ async function getAuthorizedFile(databasePool, user, fileId) {
       user.role !== "SYSTEM_ADMIN") {
     const { rowCount } = await databasePool.query(
       `SELECT 1 FROM profiles p JOIN users u ON u.id=p.id
-        WHERE p.id=$1 AND u.role='GENERAL_MEMBER' AND u.status='ACTIVE'
+        WHERE p.id=$1 AND u.role IN ('GENERAL_MEMBER', 'SYSTEM_ADMIN') AND u.status='ACTIVE'
           AND p.profile_visibility->>'profile'='true'`,
       [file.entity_id]
     );
