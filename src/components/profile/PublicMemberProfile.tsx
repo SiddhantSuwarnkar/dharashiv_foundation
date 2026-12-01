@@ -17,7 +17,15 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { apiFetch, apiRequest } from "@/lib/api";
 import type { ApiData, ApiPublicMember } from "@/types/api";
 
-export function PublicMemberProfile({ memberId }: { memberId: string }) {
+export function PublicMemberProfile({
+  memberId,
+  backHref = "/member/discover",
+  backLabel = "Back to Community",
+}: {
+  memberId: string;
+  backHref?: string;
+  backLabel?: string;
+}) {
   const [member, setMember] = useState<ApiPublicMember | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,7 +90,7 @@ export function PublicMemberProfile({ memberId }: { memberId: string }) {
 
   if (!member) {
     return <div className="mx-auto max-w-3xl space-y-4">
-      <Button variant="ghost" asChild><Link href="/member/discover"><ArrowLeft className="mr-2 h-4 w-4" />Back to Community</Link></Button>
+      <Button variant="ghost" asChild><Link href={backHref}><ArrowLeft className="mr-2 h-4 w-4" />{backLabel}</Link></Button>
       <div role="alert" className="rounded-2xl border border-orange-100 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-semibold">Member profile unavailable</h1>
         <p className="mt-2 text-sm text-muted-foreground">{error ?? "This member could not be found or has chosen not to show a profile."}</p>
@@ -95,7 +103,7 @@ export function PublicMemberProfile({ memberId }: { memberId: string }) {
   const education = member.education;
 
   return <div className="mx-auto max-w-4xl space-y-5 pb-8">
-    <Button variant="ghost" asChild><Link href="/member/discover"><ArrowLeft className="mr-2 h-4 w-4" />Back to Community</Link></Button>
+    <Button variant="ghost" asChild><Link href={backHref}><ArrowLeft className="mr-2 h-4 w-4" />{backLabel}</Link></Button>
     {error && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
     {notice && <div role="status" className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-primary">{notice}</div>}
 

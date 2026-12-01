@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Entrepreneur } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAppContext } from "@/context/AppContext";
-import { getProfileRoute } from "@/lib/route-utils";
 import { apiRequest } from "@/lib/api";
 
 const headerVariants = [
@@ -19,7 +18,15 @@ const headerVariants = [
   "linear-gradient(135deg, #FFFFFF 0%, #FCFBF9 45%, #F7F5F2 100%)",
 ];
 
-export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entrepreneur: Entrepreneur, matchPercentage?: number }) {
+export function EntrepreneurCard({
+  entrepreneur,
+  matchPercentage,
+  compact = false,
+}: {
+  entrepreneur: Entrepreneur;
+  matchPercentage?: number;
+  compact?: boolean;
+}) {
   const { currentUser, connections, sendConnectionRequest, acceptConnectionRequest, openChat } = useAppContext();
   const [sentLocally, setSentLocally] = useState(false);
   
@@ -78,52 +85,70 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
   const isStudent = entrepreneur.role === "student" || (!entrepreneur.role && entrepreneur.membershipType === "Student");
   const isProfessional = entrepreneur.role === "professional" || entrepreneur.role === "government";
   
-  const basePath = currentUser ? (
-    ["business"].includes(currentUser.role) ? "/dashboard" :
-    currentUser.role === "student" ? "/student" :
-    currentUser.role === "admin" ? "/admin" : "/member"
-  ) : "/dashboard";
+  const isAdmin = currentUser?.applicationRole === "SYSTEM_ADMIN";
+  const viewProfileHref =
+    entrepreneur.id.length > 20
+      ? isAdmin
+        ? `/admin/profile/${entrepreneur.id}`
+        : `/member/profile/${entrepreneur.id}`
+      : isAdmin
+        ? "/admin/members"
+        : "/member/discover";
 
   return (
     <Card className="flex flex-col h-full overflow-hidden group">
-      <div className="relative p-5 sm:p-6 pb-4 sm:pb-5 border-b border-[#EAE4DC]" style={{ background: headerBg }}>
+      <div
+        className={`relative border-b border-[#EAE4DC] ${
+          compact ? "p-3.5 pb-2.5" : "p-5 sm:p-6 pb-4 sm:pb-5"
+        }`}
+        style={{ background: headerBg }}
+      >
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent opacity-80"></div>
         <div className="absolute top-0 inset-x-0 h-12 bg-[radial-gradient(ellipse_at_top,_rgba(255,255,255,0.4)_0%,_transparent_70%)] pointer-events-none"></div>
         
         {matchPercentage && (
-          <div className="absolute top-4 right-4">
-            <Badge variant="success" className="bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]/60">{matchPercentage}% Match</Badge>
+          <div className={`absolute ${compact ? "top-2.5 right-2.5" : "top-4 right-4"}`}>
+            <Badge variant="success" className="bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]/60 text-[10px] px-2 py-0.5">{matchPercentage}% Match</Badge>
           </div>
         )}
 
-        <div className="flex items-start space-x-3.5 sm:space-x-4">
+        <div className={`flex items-start ${compact ? "space-x-2.5" : "space-x-3.5 sm:space-x-4"}`}>
           <div className="relative shrink-0">
-            <Avatar size="xl" src={entrepreneur.profileImage} fallback={initials} className="w-[52px] h-[52px] sm:w-[64px] sm:h-[64px] object-cover border-[2px] border-[#F3D7BE] shadow-[0_0_0_2px_rgba(255,255,255,0.8),_0_4px_12px_rgba(60,40,20,0.08)] group-hover:scale-[1.02] transition-transform duration-250 font-semibold" />
+            <Avatar
+              size={compact ? "md" : "xl"}
+              src={entrepreneur.profileImage}
+              fallback={initials}
+              className={`${
+                compact
+                  ? "w-11 h-11 text-sm"
+                  : "w-[52px] h-[52px] sm:w-[64px] sm:h-[64px]"
+              } object-cover border-[2px] border-[#F3D7BE] shadow-[0_0_0_2px_rgba(255,255,255,0.8),_0_4px_12px_rgba(60,40,20,0.08)] group-hover:scale-[1.02] transition-transform duration-250 font-semibold`}
+            />
             {entrepreneur.status === "Active" && (
-              <span className="absolute bottom-0 right-0 sm:bottom-0.5 sm:right-0.5 w-[10px] h-[10px] bg-[#16A34A] border-2 border-white rounded-full"></span>
+              <span className="absolute bottom-0 right-0 sm:bottom-0.5 sm:right-0.5 w-[9px] h-[9px] bg-[#16A34A] border-2 border-white rounded-full"></span>
             )}
           </div>
           <div className="flex-1 min-w-0 pt-0.5">
-            <h3 className="font-semibold text-[17px] sm:text-[18px] text-neutral-900 flex items-center gap-1.5 leading-tight mb-0.5">
+            <h3 className={`font-semibold text-neutral-900 flex items-center gap-1 leading-tight mb-0.5 ${compact ? "text-[14px] sm:text-[15px]" : "text-[17px] sm:text-[18px]"}`}>
               <span className="truncate">{entrepreneur.name}</span>
-              {entrepreneur.verified && <CheckCircle className="h-[14px] w-[14px] text-primary shrink-0" />}
+              {entrepreneur.verified && <CheckCircle className="h-[13px] w-[13px] text-primary shrink-0" />}
             </h3>
             <div className="flex flex-col gap-0.5">
               {isStudent ? (
-                <span className="text-[14px] sm:text-[15px] font-medium text-neutral-800 line-clamp-1">Student</span>
+                <span className={`font-medium text-neutral-800 line-clamp-1 ${compact ? "text-xs" : "text-[14px] sm:text-[15px]"}`}>Student</span>
               ) : isProfessional ? (
-                <span className="text-[14px] sm:text-[15px] font-medium text-neutral-800 line-clamp-1">{entrepreneur.companyName}</span>
+                <span className={`font-medium text-neutral-800 line-clamp-1 ${compact ? "text-xs" : "text-[14px] sm:text-[15px]"}`}>{entrepreneur.companyName}</span>
               ) : (
-                <span className="text-[14px] sm:text-[15px] font-medium text-neutral-800 line-clamp-1">{entrepreneur.businessType || entrepreneur.companyName}</span>
+                <span className={`font-medium text-neutral-800 line-clamp-1 ${compact ? "text-xs" : "text-[14px] sm:text-[15px]"}`}>{entrepreneur.businessType || entrepreneur.companyName}</span>
               )}
               
               {!isStudent && entrepreneur.designation && (
-                <span className="text-[13px] sm:text-[14px] text-muted-foreground line-clamp-1">{entrepreneur.designation}</span>
+                <span className={`text-muted-foreground line-clamp-1 ${compact ? "text-[11px]" : "text-[13px] sm:text-[14px]"}`}>{entrepreneur.designation}</span>
               )}
             </div>
             {(entrepreneur.role === "admin" || entrepreneur.membershipType === "Core Member / Admin") && (
-              <div className="mt-2">
-                <Badge variant="secondary" className="bg-[#FFF7ED] text-[#EA580C] border border-[#FDBA74]/50 rounded-md font-medium px-2 py-0.5 text-[10px] sm:text-[11px] group-hover:scale-[1.02] transition-transform">
+              <div className={compact ? "mt-1" : "mt-2"}>
+                <Badge variant="secondary" className="bg-[#FFF7ED] text-[#EA580C] border border-[#FDBA74]/50 rounded-md font-medium px-1.5 py-0 text-[10px]">
                   Core Member
                 </Badge>
               </div>
@@ -132,23 +157,23 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
         </div>
       </div>
       
-      <CardContent className="p-5 sm:p-6 pb-4 sm:pb-5">
+      <CardContent className={compact ? "p-3.5 pb-2.5 pt-2.5" : "p-5 sm:p-6 pb-4 sm:pb-5"}>
         <div>
-          <h4 className="text-[11px] font-semibold text-[#817A73] tracking-[0.08em] uppercase mb-2.5">
+          <h4 className={`font-semibold text-[#817A73] tracking-[0.08em] uppercase ${compact ? "text-[10px] mb-1.5" : "text-[11px] mb-2.5"}`}>
             {isBusiness ? "Business Information" : isStudent ? "Education" : isProfessional ? "Professional Information" : "Information"}
           </h4>
-          <div className="space-y-2 text-[14px] sm:text-[15px] text-neutral-700">
+          <div className={`text-neutral-700 ${compact ? "space-y-1 text-xs" : "space-y-2 text-[14px] sm:text-[15px]"}`}>
             {isBusiness && (
               <>
                 <div className="flex items-center">
-                  <Briefcase className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <Briefcase className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1 font-medium text-neutral-800">{entrepreneur.businessCategory || entrepreneur.category}</span>
                 </div>
                 <div className="flex items-center">
-                  <MapPin className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <MapPin className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1">{entrepreneur.currentCity || entrepreneur.location}</span>
                 </div>
-                {entrepreneur.turnoverRange && (
+                {!compact && entrepreneur.turnoverRange && (
                   <div className="flex items-center">
                     <TrendingUp className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
                     <span className="line-clamp-1">Turnover: {entrepreneur.turnoverRange === "5CRPLUS" ? "5CR+" : entrepreneur.turnoverRange}</span>
@@ -160,11 +185,11 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
             {isStudent && (
               <>
                 <div className="flex items-center">
-                  <GraduationCap className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <GraduationCap className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1 font-medium text-neutral-800">{entrepreneur.companyName || "N/A"}</span>
                 </div>
                 <div className="flex items-center">
-                  <MapPin className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <MapPin className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1">{entrepreneur.currentCity || entrepreneur.location}</span>
                 </div>
               </>
@@ -173,36 +198,34 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
             {isProfessional && (
               <>
                 <div className="flex items-center">
-                  <Building2 className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <Building2 className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1 font-medium text-neutral-800">{entrepreneur.companyName}</span>
                 </div>
                 <div className="flex items-center">
-                  <MapPin className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
+                  <MapPin className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
                   <span className="line-clamp-1">{entrepreneur.currentCity || entrepreneur.location}</span>
                 </div>
               </>
             )}
 
             {!isBusiness && !isStudent && !isProfessional && (
-              <>
-                <div className="flex items-center">
-                  <MapPin className="h-[16px] w-[16px] mr-2.5 shrink-0 text-[#9A9188]" />
-                  <span className="line-clamp-1">{entrepreneur.currentCity || entrepreneur.location}</span>
-                </div>
-              </>
+              <div className="flex items-center">
+                <MapPin className={`${compact ? "h-3.5 w-3.5 mr-2" : "h-[16px] w-[16px] mr-2.5"} shrink-0 text-[#9A9188]`} />
+                <span className="line-clamp-1">{entrepreneur.currentCity || entrepreneur.location}</span>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="my-4 border-t border-[#EAE4DC]"></div>
+        <div className={compact ? "my-2.5 border-t border-[#EAE4DC]" : "my-4 border-t border-[#EAE4DC]"}></div>
 
         <div>
-          <h4 className="text-[11px] font-semibold text-[#817A73] tracking-[0.08em] uppercase mb-2">Looking For</h4>
-          <div className="text-[14px] font-medium text-neutral-600 flex flex-wrap gap-[4px_8px] leading-relaxed">
+          <h4 className={`font-semibold text-[#817A73] tracking-[0.08em] uppercase ${compact ? "text-[10px] mb-1" : "text-[11px] mb-2"}`}>Looking For</h4>
+          <div className={`font-medium text-neutral-600 flex flex-wrap gap-[2px_6px] leading-snug ${compact ? "text-xs line-clamp-1" : "text-[14px]"}`}>
             {entrepreneur.lookingFor && entrepreneur.lookingFor.length > 0 ? entrepreneur.lookingFor.map((item, i) => (
               <span key={item} className="flex items-center whitespace-normal">
                 <span className="text-neutral-700">{item}</span>
-                {i < entrepreneur.lookingFor.length - 1 && <span className="text-[#EAE4DC] ml-2 font-light">|</span>}
+                {i < entrepreneur.lookingFor.length - 1 && <span className="text-[#EAE4DC] ml-1.5 font-light">|</span>}
               </span>
             )) : (
               <span className="text-neutral-700">Networking</span>
@@ -211,15 +234,18 @@ export function EntrepreneurCard({ entrepreneur, matchPercentage }: { entreprene
         </div>
       </CardContent>
 
-      <CardFooter className="px-5 sm:px-6 pb-5 sm:pb-6 pt-5 border-t border-[#EAE4DC] flex gap-3 bg-transparent mt-auto">
+      <CardFooter className={`${compact ? "px-3.5 pb-3.5 pt-2.5 gap-2" : "px-5 sm:px-6 pb-5 sm:pb-6 pt-5 gap-3"} border-t border-[#EAE4DC] flex bg-transparent mt-auto`}>
         <Link 
-          href={entrepreneur.id.length > 20 ? `/member/profile/${entrepreneur.id}` : "/member/discover"}
-          className={buttonVariants({ variant: "outline", className: "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px] w-full flex-1 bg-transparent border-primary/40 text-primary hover:border-primary hover:bg-[#FFFDFC] transition-all duration-200 hover:-translate-y-px" })}
+          href={viewProfileHref}
+          className={buttonVariants({
+            variant: "outline",
+            className: `${compact ? "h-8 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-transparent border-primary/40 text-primary hover:border-primary hover:bg-[#FFFDFC] transition-all duration-200 hover:-translate-y-px`,
+          })}
         >
           View Profile
         </Link>
         <Button 
-          className="h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px] w-full flex-1 bg-primary text-white hover:bg-[#E65100] transition-all duration-200 hover:-translate-y-px" 
+          className={`${compact ? "h-8 text-xs rounded-lg" : "h-[42px] sm:h-[44px] rounded-[10px] sm:rounded-[12px]"} w-full flex-1 bg-primary text-white hover:bg-[#E65100] transition-all duration-200 hover:-translate-y-px`} 
           variant={connectAction === "Accept" ? "default" : (connectDisabled ? "secondary" : "default")}
           disabled={connectDisabled}
           onClick={handleConnect}

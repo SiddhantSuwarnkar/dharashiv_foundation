@@ -43,13 +43,13 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   return (
     <RoleGuard>
-      <div className="flex min-h-screen bg-muted/30">
+      <div className="flex min-h-screen bg-muted/30 overflow-x-hidden">
       <MemberSidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
-      <div className="md:pl-64 flex flex-col flex-1">
+      <div className="md:pl-64 flex flex-col flex-1 min-w-0 w-full">
         <DashboardHeader onMenuClick={() => setIsSidebarOpen(true)} />
         
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-8">
           {children}
         </main>
       </div>

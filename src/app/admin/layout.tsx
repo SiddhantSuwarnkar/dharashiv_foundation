@@ -10,7 +10,6 @@ import { Avatar } from "@/components/ui/Avatar";
 
 const adminNavigation = [
   { href: "/admin", label: "Dashboard" },
-  { href: "/admin/discover", label: "Discover" },
   { href: "/admin/members", label: "Members" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/events", label: "Events" },
@@ -68,17 +67,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-muted/30">
+    <div className="flex min-h-screen bg-muted/30 overflow-x-hidden">
       <AdminSidebar />
-      <div className="md:pl-64 flex flex-col flex-1 dark bg-background text-foreground min-h-screen">
+      <div className="md:pl-64 flex flex-col flex-1 min-w-0 w-full dark bg-background text-foreground min-h-screen">
         <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8 justify-between">
-          <div className="flex items-center gap-3">
-            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted md:hidden" aria-label={mobileMenuOpen ? "Close admin navigation" : "Open admin navigation"} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>
+          <div className="flex items-center gap-3 min-w-0">
+            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted md:hidden shrink-0" aria-label={mobileMenuOpen ? "Close admin navigation" : "Open admin navigation"} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <h1 className="text-lg font-semibold leading-6 text-foreground sm:text-xl">Admin Console</h1>
+            <h1 className="text-lg font-semibold leading-6 text-foreground sm:text-xl truncate">Admin Console</h1>
           </div>
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4 shrink-0">
             <Link href="/admin/profile" className="flex items-center gap-x-3 hover:opacity-80 transition-opacity">
               <div className="hidden lg:flex flex-col items-end">
                 <span className="text-sm font-semibold leading-none text-foreground">
@@ -92,7 +91,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
           </div>
         </header>
-        {mobileMenuOpen && <nav id="admin-mobile-navigation" aria-label="Admin navigation" className="grid grid-cols-2 gap-2 border-b bg-background p-3 md:hidden">
+        {mobileMenuOpen && <nav id="admin-mobile-navigation" aria-label="Admin navigation" className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-b bg-background p-3 md:hidden">
           {adminNavigation.map((item) => {
             const active = pathname === item.href;
             return <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)} aria-current={active ? "page" : undefined} className={`rounded-lg px-3 py-2 text-sm font-medium ${active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
@@ -100,7 +99,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>;
           })}
         </nav>}
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-8">
           {children}
         </main>
       </div>

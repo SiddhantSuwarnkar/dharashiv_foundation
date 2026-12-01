@@ -18,8 +18,9 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EntrepreneurCard } from "@/components/shared/EntrepreneurCard";
 import { ActivityTicker } from "@/components/shared/ActivityTicker";
-import { MemberCardGridSkeleton } from "@/components/shared/MemberCardGridSkeleton";
+import { PeopleYouMayKnowSection } from "@/components/shared/PeopleYouMayKnowSection";
 import { apiRequest } from "@/lib/api";
+import { mapPublicMemberToEntrepreneur } from "@/lib/member-mapper";
 import { cn } from "@/lib/utils";
 import type {
   ApiAnnouncement,
@@ -28,7 +29,6 @@ import type {
   ApiPage,
   ApiPublicMember,
 } from "@/types/api";
-import type { Entrepreneur, Role } from "@/types";
 
 interface DashboardEvent {
   id: string;
@@ -62,65 +62,6 @@ interface DashboardJob {
   createdAt: string;
 }
 
-function toEntrepreneur(member: ApiPublicMember): Entrepreneur {
-  const isBusiness = member.registration_category === "business";
-  const isStudent = member.registration_category === "student";
-  const initials = member.full_name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("+");
-  const avatarUrl = member.profile_image_file_id
-    ? `/api/files/${member.profile_image_file_id}`
-    : `https://ui-avatars.com/api/?name=${encodeURIComponent(initials || "Member")}&background=FDBA74&color=7C2D12`;
-
-  const skillsList = member.professional_profile?.skills
-    ? member.professional_profile.skills.split(",").map((s) => s.trim()).filter(Boolean)
-    : ["Networking"];
-
-  return {
-    id: member.member_id,
-    name: member.full_name,
-    email: member.email || "",
-    role: (member.registration_category as Role) || "other",
-    membershipType: isBusiness ? "Business / Member" : isStudent ? "Student" : "General Member",
-    designation:
-      member.professional_profile?.designation ||
-      (isStudent ? "Student" : isBusiness ? "Entrepreneur" : "Member"),
-    companyName:
-      member.professional_profile?.business_name ||
-      member.professional_profile?.organization ||
-      member.education?.college_institution ||
-      "Self Employed",
-    location: member.current_city
-      ? `${member.current_city}${member.district ? `, ${member.district}` : ""}`
-      : "Pune, Maharashtra",
-    currentCity: member.current_city || "Pune",
-    district: member.district || "Pune",
-    profileImage: avatarUrl,
-    category:
-      member.professional_profile?.business_category ||
-      member.professional_profile?.professional_category ||
-      "General",
-    businessCategory: member.professional_profile?.business_category || undefined,
-    industry: member.professional_profile?.business_category || "General",
-    yearsInBusiness: member.professional_profile?.experience || "1 Year",
-    description:
-      member.biography ||
-      member.professional_profile?.business_description ||
-      "Community member of Dharashiv Foundation.",
-    services: [],
-    targetCustomers: [],
-    industriesServed: [],
-    lookingFor: skillsList.length > 0 ? skillsList : ["Networking"],
-    businessNeeds: "",
-    phone: member.phone || "",
-    verified: true,
-    memberSince: new Date(member.joined_at || Date.now()).getFullYear().toString(),
-    status: "Active",
-  };
-}
-
 export function MemberDashboard() {
   const { currentUser, applicationProfile } = useAppContext();
   const [realMembers, setRealMembers] = useState<ApiPublicMember[]>([]);
@@ -132,7 +73,7 @@ export function MemberDashboard() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      apiRequest<ApiPage<ApiPublicMember>>("/api/members?page=1&limit=50").catch(() => null),
+      apiRequest<ApiPage<ApiPublicMember>>("/api/members?page=1&limit=100").catch(() => null),
       apiRequest<ApiPage<ApiEvent>>("/api/events?page=1&limit=10").catch(() => null),
       apiRequest<ApiPage<ApiAnnouncement>>("/api/announcements?page=1&limit=10").catch(() => null),
       apiRequest<ApiPage<ApiJob>>("/api/jobs?page=1&limit=10").catch(() => null),
@@ -158,7 +99,7 @@ export function MemberDashboard() {
   const allEntrepreneurs = useMemo(() => {
     return realMembers
       .filter((m) => m.member_id !== currentUser?.id)
-      .map(toEntrepreneur);
+      .map(mapPublicMemberToEntrepreneur);
   }, [realMembers, currentUser?.id]);
 
   // Real events formatted with the partner's date block layout
@@ -248,46 +189,20 @@ export function MemberDashboard() {
         <ActivityTicker counts={tickerCounts} />
       )}
 
-      {/* 3. People You May Know */}
-      <div className="mt-8">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
-            People You May Know
-            {!loading && (
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
-                {peopleCount}
-              </span>
-            )}
-          </h2>
-          <Link
-            href="/member/discover"
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            View All
-          </Link>
-        </div>
-        {loading ? (
-          <MemberCardGridSkeleton />
-        ) : allEntrepreneurs.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {allEntrepreneurs.map((person) => (
-              <EntrepreneurCard key={person.id} entrepreneur={person} />
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-10 border border-dashed border-orange-200/60 rounded-2xl bg-card">
-            <p className="text-muted-foreground text-sm">No members to show right now.</p>
-          </div>
-        )}
-      </div>
+      {/* 3. People You May Know (Compact 6-card Carousel) */}
+      <PeopleYouMayKnowSection
+        members={allEntrepreneurs}
+        loading={loading}
+        viewAllHref="/member/discover"
+      />
 
       {/* 4. Opportunities */}
       {opportunitiesCount > 0 && (
-        <div className="mt-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
+        <div className="mt-10">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
               Opportunities
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+              <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
                 {opportunitiesCount}
               </span>
             </h2>
@@ -298,12 +213,13 @@ export function MemberDashboard() {
               View All
             </Link>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {allEntrepreneurs.map((opp, idx) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {allEntrepreneurs.slice(0, 6).map((opp, idx) => (
               <EntrepreneurCard
                 key={`opp-${opp.id}`}
                 entrepreneur={opp}
                 matchPercentage={idx === 0 ? 89 : idx === 1 ? 94 : 97}
+                compact
               />
             ))}
           </div>
@@ -311,12 +227,12 @@ export function MemberDashboard() {
       )}
 
       {/* 5. Upcoming Events */}
-      <div className="mt-12">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
+      <div className="mt-10">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
             Upcoming Events
             {!loading && (
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+              <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
                 {eventsCount}
               </span>
             )}
@@ -398,12 +314,12 @@ export function MemberDashboard() {
       </div>
 
       {/* 6. Community Updates */}
-      <div className="mt-12">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
+      <div className="mt-10">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
             Community Updates
             {!loading && (
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+              <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
                 {announcementsCount}
               </span>
             )}
@@ -485,11 +401,11 @@ export function MemberDashboard() {
 
       {/* 7. Jobs Near You */}
       {jobsCount > 0 && (
-        <div className="mt-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
+        <div className="mt-10">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
               Jobs Near You
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+              <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
                 {jobsCount}
               </span>
             </h2>
