@@ -89,7 +89,19 @@ export function getRoleDashboardRedirect(
     : dashboardPath;
 }
 
-export async function verifyBackendSession(accessToken: string): Promise<BackendAuthUser> {
+const inflightSessionVerifications = new Map<string, Promise<BackendAuthUser>>();
+
+export function verifyBackendSession(accessToken: string): Promise<BackendAuthUser> {
+  const existing = inflightSessionVerifications.get(accessToken);
+  if (existing) return existing;
+  const promise = fetchBackendSession(accessToken).finally(() => {
+    inflightSessionVerifications.delete(accessToken);
+  });
+  inflightSessionVerifications.set(accessToken, promise);
+  return promise;
+}
+
+async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   const response = await fetch(`${apiUrl}/api/auth/me`, {
     headers: {

@@ -16,6 +16,7 @@ const requestContextMiddleware = require("../src/middleware/request-context");
 const { handleError, HttpError } = require("../src/lib/errors");
 const { notifyActiveAdmins } = require("../src/services/notifications");
 const { exportMyProfileData } = require("../src/services/profile");
+const { completeRegistration } = require("../src/services/registration");
 
 test("redactSensitive scrubs PII, secrets, Bearer tokens, and JWTs", () => {
   const cleaned = redactSensitive({
@@ -179,4 +180,61 @@ test("set-based admin notifications avoid N+1 loops and data export records immu
   const exported = await exportMyProfileData(fakeExecutor, "00000000-0000-4000-8000-000000000001");
   assert.ok(exported.exported_at);
   assert.ok(executed.some(({ sql }) => sql.includes("INSERT INTO admin_audit_logs") && sql.includes("MEMBER_DATA_EXPORT")));
+});
+
+test("completeRegistration falls back cleanly via savepoint when 006 consent columns are absent", async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (sql.includes("INSERT INTO users")) {
+        return { rows: [{ id: "u-1", supabase_uid: "sb-1", role: "GENERAL_MEMBER", status: "ACTIVE" }] };
+      }
+      if (sql.includes("FROM profiles")) return { rows: [] };
+      if (sql.includes("terms_accepted_at")) {
+        const err = new Error('column "terms_accepted_at" does not exist');
+        err.code = "42703";
+        throw err;
+      }
+      if (sql.includes("INSERT INTO profiles")) {
+        return {
+          rows: [{
+            id: "u-1",
+            registration_category: "student",
+            full_name: "Fallback Member",
+          }],
+        };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const fakePool = {
+    async connect() {
+      return client;
+    },
+  };
+
+  const result = await completeRegistration({
+    pool: fakePool,
+    user: { id: "sb-1", email: "user@example.com" },
+    input: {
+      fullName: "Fallback Member",
+      village: "Ter",
+      taluka: "Dharashiv",
+      district: "Dharashiv",
+      currentCity: "Pune",
+      dateOfBirth: "1999-05-01",
+      gender: "Male",
+      whatsappMobile: "9876543210",
+      callingMobile: "9876543210",
+      registrationCategory: "student",
+      termsAccepted: true,
+    },
+  });
+
+  assert.equal(result.userId, "u-1");
+  assert.equal(result.profile.full_name, "Fallback Member");
+  assert.ok(queries.some(({ sql }) => sql === "ROLLBACK TO SAVEPOINT before_profile_insert"));
+  assert.ok(queries.some(({ sql }) => sql === "COMMIT"));
 });

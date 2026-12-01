@@ -1,6 +1,7 @@
 const express = require("express");
 const { authenticateUser } = require("../middleware/auth");
 const { pool } = require("../config/db");
+const { logger } = require("../lib/logger");
 const {
   RegistrationValidationError,
   completeRegistration,
@@ -77,7 +78,10 @@ function createAuthRouter({ databasePool = pool, authenticate = authenticateUser
         });
       }
 
-      console.error("Community registration transaction failed.");
+      logger.error("Community registration transaction failed.", {
+        code: error?.code || "unknown",
+        name: error?.name || "Error",
+      });
       return res.status(500).json({
         error: {
           code: "registration_failed",

@@ -168,37 +168,64 @@ async function completeRegistration({ pool, user, input }) {
           : null,
       });
 
-      const { rows } = await client.query(
-        `INSERT INTO profiles (
-           id, registration_category, full_name, village, taluka, district,
-           current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile,
-           email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15)
-         RETURNING id, registration_category, full_name, village, taluka, district,
-                   current_city, TO_CHAR(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
-                   gender, whatsapp_mobile, calling_mobile,
-                   email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version,
-                   created_at, updated_at`,
-        [
-          applicationUser.id,
-          profile.registrationCategory,
-          profile.fullName,
-          profile.village,
-          profile.taluka,
-          profile.district,
-          profile.currentCity,
-          profile.dateOfBirth,
-          profile.gender,
-          profile.whatsappMobile,
-          profile.callingMobile,
-          user.email,
-          initialCompletion,
-          profile.termsAccepted ? new Date().toISOString() : null,
-          profile.consentVersion,
-        ]
-      );
-      savedProfile = rows[0];
+      const baseParams = [
+        applicationUser.id,
+        profile.registrationCategory,
+        profile.fullName,
+        profile.village,
+        profile.taluka,
+        profile.district,
+        profile.currentCity,
+        profile.dateOfBirth,
+        profile.gender,
+        profile.whatsappMobile,
+        profile.callingMobile,
+        user.email,
+        initialCompletion,
+      ];
+
+      await client.query("SAVEPOINT before_profile_insert");
+      try {
+        const { rows } = await client.query(
+          `INSERT INTO profiles (
+             id, registration_category, full_name, village, taluka, district,
+             current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile,
+             email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15)
+           RETURNING id, registration_category, full_name, village, taluka, district,
+                     current_city, TO_CHAR(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+                     gender, whatsapp_mobile, calling_mobile,
+                     email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version,
+                     created_at, updated_at`,
+          [
+            ...baseParams,
+            profile.termsAccepted ? new Date().toISOString() : null,
+            profile.consentVersion,
+          ]
+        );
+        savedProfile = rows[0];
+        await client.query("RELEASE SAVEPOINT before_profile_insert");
+      } catch (insertError) {
+        if (insertError?.code !== "42703") {
+          throw insertError;
+        }
+        await client.query("ROLLBACK TO SAVEPOINT before_profile_insert");
+        const { rows } = await client.query(
+          `INSERT INTO profiles (
+             id, registration_category, full_name, village, taluka, district,
+             current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile,
+             email, profile_completion_percent
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           RETURNING id, registration_category, full_name, village, taluka, district,
+                     current_city, TO_CHAR(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+                     gender, whatsapp_mobile, calling_mobile,
+                     email, profile_completion_percent, created_at, updated_at`,
+          baseParams
+        );
+        savedProfile = rows[0];
+      }
 
       if (businessCategoryId) {
         await client.query(

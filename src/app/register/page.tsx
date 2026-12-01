@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, Briefcase, GraduationCap, Building2, Landmark, UserCircle, User, Loader2 } from "lucide-react";
+import { CheckCircle2, Briefcase, GraduationCap, Building2, Landmark, UserCircle, User, Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -94,6 +94,20 @@ export default function RegisterPage() {
         )
           ? (metadata.registrationCategory as RegistrationCategory)
           : "";
+
+        try {
+          const verified = await verifyBackendSession(session.access_token);
+          if (!active) return;
+          if (verified.applicationUser && !verified.profileCompletionRequired) {
+            if (verified.applicationUser.status === "ACTIVE") {
+              setAuthenticatedUser(verified);
+              router.replace(verified.applicationUser.role === "SYSTEM_ADMIN" ? "/admin" : "/member");
+              return;
+            }
+          }
+        } catch {
+          // Allow user to proceed with completing profile or switch accounts below
+        }
 
         setFormData((previous) => ({
           ...previous,
@@ -217,6 +231,7 @@ export default function RegisterPage() {
         registrationCategory: formData.registrationCategory,
         businessCategory: formData.businessCategory.trim(),
         businessType: formData.businessType.trim(),
+        termsAccepted: true,
       };
 
       const supabase = getSupabaseBrowserClient();
@@ -273,6 +288,27 @@ export default function RegisterPage() {
     }
   };
 
+  const handleSwitchAccount = async () => {
+    setError(null);
+    setSuccess(null);
+    setIsLoading(true);
+    try {
+      await getSupabaseBrowserClient().auth.signOut();
+      setHasAuthenticatedSession(false);
+      setFormData((previous) => ({
+        ...previous,
+        email: "",
+        password: "",
+        confirmPassword: "",
+      }));
+      router.replace("/register");
+    } catch {
+      setError("Could not sign out of the current session. Clear cookies or try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleGoogleSignUp = async () => {
     setError(null);
     setSuccess(null);
@@ -308,6 +344,27 @@ export default function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-8">
+          {hasAuthenticatedSession && !checkingSession && (
+            <div className="p-4 text-sm bg-blue-50 border border-blue-200 rounded-lg shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-blue-950">
+                <p className="font-semibold">Signed in as {formData.email}</p>
+                <p className="text-xs text-blue-800 mt-0.5">
+                  Complete your details below to finish setting up your profile, or switch accounts to register manually with another email.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isLoading}
+                onClick={handleSwitchAccount}
+                className="shrink-0 bg-white border-blue-300 text-blue-950 hover:bg-blue-100"
+              >
+                <LogOut className="w-3.5 h-3.5 mr-1.5" />
+                Switch Account
+              </Button>
+            </div>
+          )}
           {error && (
             <div className="p-4 text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg shadow-sm">
               {error}
@@ -377,8 +434,34 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2 md:col-span-2">
-                <label className="text-sm font-medium text-foreground">Email Address <span className="text-red-500">*</span></label>
-                <Input type="email" name="email" value={formData.email} onChange={handleChange} required readOnly={hasAuthenticatedSession} placeholder="name@example.com" className="bg-white border-gray-300 focus-visible:ring-primary" />
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-sm font-medium text-foreground">Email Address <span className="text-red-500">*</span></label>
+                  {hasAuthenticatedSession && (
+                    <button
+                      type="button"
+                      onClick={handleSwitchAccount}
+                      disabled={isLoading}
+                      className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                    >
+                      Use a different email
+                    </button>
+                  )}
+                </div>
+                <Input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  readOnly={hasAuthenticatedSession}
+                  placeholder="name@example.com"
+                  className={hasAuthenticatedSession ? "bg-zinc-100 text-zinc-600 border-gray-300 cursor-not-allowed" : "bg-white border-gray-300 focus-visible:ring-primary"}
+                />
+                {hasAuthenticatedSession && (
+                  <p className="text-xs text-muted-foreground">
+                    Locked to your active Google/sign-in session. Click &ldquo;Use a different email&rdquo; to register manually with another email.
+                  </p>
+                )}
               </div>
 
               {!hasAuthenticatedSession && !checkingSession && (
@@ -487,22 +570,37 @@ export default function RegisterPage() {
               )}
             </Button>
 
-            <div className="w-full flex items-center gap-3 text-sm text-muted-foreground">
-              <span className="flex-1 border-t border-border" />
-              <span>Or sign up with</span>
-              <span className="flex-1 border-t border-border" />
-            </div>
+            {!hasAuthenticatedSession ? (
+              <>
+                <div className="w-full flex items-center gap-3 text-sm text-muted-foreground">
+                  <span className="flex-1 border-t border-border" />
+                  <span>Or sign up with</span>
+                  <span className="flex-1 border-t border-border" />
+                </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isLoading || checkingSession || hasAuthenticatedSession}
-              onClick={handleGoogleSignUp}
-              className="w-full sm:w-auto min-w-[200px] bg-white"
-            >
-              <span aria-hidden="true" className="mr-2 font-bold text-blue-600">G</span>
-              Continue with Google
-            </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isLoading || checkingSession}
+                  onClick={handleGoogleSignUp}
+                  className="w-full sm:w-auto min-w-[200px] bg-white"
+                >
+                  <span aria-hidden="true" className="mr-2 font-bold text-blue-600">G</span>
+                  Continue with Google
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLoading}
+                onClick={handleSwitchAccount}
+                className="w-full sm:w-auto min-w-[220px] bg-white"
+              >
+                <LogOut className="w-4 h-4 mr-2" />
+                Sign out to use a different account
+              </Button>
+            )}
             
             <p className="text-xs text-muted-foreground text-center max-w-md">
               By creating or completing an account, you agree to our{" "}

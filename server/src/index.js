@@ -1,8 +1,11 @@
+const crypto = require("node:crypto");
+const net = require("node:net");
 const compression = require("compression");
 const cors = require("cors");
 const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = rateLimit;
 const { pool, testDatabaseConnection } = require("./config/db");
 const { logger } = require("./lib/logger");
 const { createLoadSheddingMiddleware } = require("./lib/resilience");
@@ -65,12 +68,32 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
+function resolveClientIp(req) {
+  const cfIp = req.get("cf-connecting-ip") || req.get("true-client-ip");
+  if (trustProxyHops > 0 && cfIp && net.isIP(cfIp.trim())) {
+    return cfIp.trim();
+  }
+  return req.ip || req.socket?.remoteAddress || "127.0.0.1";
+}
+
+function resolveRateLimitKey(req) {
+  const authHeader = req.get("authorization") || "";
+  const match = /^Bearer\s+(\S+)$/i.exec(authHeader);
+  if (match) {
+    const tokenHash = crypto.createHash("sha256").update(match[1]).digest("hex").slice(0, 24);
+    return `user:${tokenHash}`;
+  }
+  return `ip:${ipKeyGenerator(resolveClientIp(req))}`;
+}
+
 function createRateLimiter(limit, windowMs) {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    keyGenerator: resolveRateLimitKey,
+    validate: { keyGeneratorIpFallback: false },
     handler(_req, res) {
       res.status(429).json({
         error: {
@@ -90,7 +113,7 @@ function configuredLimit(name, fallback) {
   return value;
 }
 
-const apiRateLimit = createRateLimiter(configuredLimit("API_RATE_LIMIT", 300), 15 * 60 * 1000);
+const apiRateLimit = createRateLimiter(configuredLimit("API_RATE_LIMIT", 600), 15 * 60 * 1000);
 const authRateLimit = createRateLimiter(configuredLimit("AUTH_RATE_LIMIT", 60), 15 * 60 * 1000);
 const mutationRateLimit = createRateLimiter(configuredLimit("MUTATION_RATE_LIMIT", 120), 15 * 60 * 1000);
 const idempotency = createIdempotencyMiddleware();
@@ -129,7 +152,12 @@ app.use("/api", (req, res, next) => {
   }
   return next();
 });
-app.use("/api/auth", authRateLimit, idempotency, authRoutes);
+app.use("/api/auth", (req, res, next) => {
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    return authRateLimit(req, res, next);
+  }
+  return next();
+}, idempotency, authRoutes);
 app.use("/api", authenticateUser, requireActiveAccount, idempotency);
 app.use("/api/profile", profileRoutes);
 app.use("/api/files", fileRoutes);
