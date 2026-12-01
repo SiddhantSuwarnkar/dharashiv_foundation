@@ -8,13 +8,13 @@
   --color-accent: #EA580C; 
   --color-accent-light: #FFEDD5;
   --color-accent-foreground: #FFFFFF;
-  --color-background: #FAF9F7;
+  --color-background: #FAFAFA;
   --color-card: #FFFFFF;
-  --color-foreground: #18181B;
-  --color-muted: #FFF8F0;
-  --color-muted-foreground: #71717A;
+  --color-foreground: #09090B;
+  --color-muted: #F4F4F5;
+  --color-muted-foreground: #3F3F46;
   --color-border: #E4E4E7;
-  --color-subtle-border: #F1F1F1;
+  --color-subtle-border: #F4F4F5;
   --color-success: #10B981;
   --color-danger: #EF4444;
   
@@ -23,18 +23,18 @@
 
 @layer base {
   :root {
-    --background: #FAF9F7;
-    --foreground: #18181B;
+    --background: #FAFAFA;
+    --foreground: #09090B;
     --card: #FFFFFF;
-    --card-foreground: #18181B;
+    --card-foreground: #09090B;
     --popover: #FFFFFF;
-    --popover-foreground: #18181B;
+    --popover-foreground: #09090B;
     --primary: #F97316;
     --primary-foreground: #FFFFFF;
-    --secondary: #52525B;
+    --secondary: #18181B;
     --secondary-foreground: #FFFFFF;
-    --muted: #FFF8F0;
-    --muted-foreground: #71717A;
+    --muted: #F4F4F5;
+    --muted-foreground: #3F3F46;
     --accent: #EA580C;
     --accent-foreground: #FFFFFF;
     --destructive: #EF4444;

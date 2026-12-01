@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
@@ -11,6 +11,7 @@ import type { ApiPublicMember, ApiRecommendationPage } from "@/types/api";
 import type { Entrepreneur } from "@/types";
 
 const INITIAL_BATCH_LIMIT = 12;
+const CARDS_PER_PAGE = 6;
 
 interface RecommendationCarouselSectionProps {
   mode: "social" | "opportunities";
@@ -21,10 +22,10 @@ interface RecommendationCarouselSectionProps {
 }
 
 /**
- * Instagram-style horizontally scrollable recommendation carousel.
- * - Initially fetches the top 12 ranked recommendations via backend cursor API.
- * - Progressively fetches the next 12 as the user scrolls near the end.
- * - Preserves already loaded items without repeating or reordering cards.
+ * Paged 3x2 recommendation grid carousel.
+ * - Shows up to 6 cards per page (3 top row, 3 bottom row on desktop; responsive on mobile/tablet).
+ * - Smoothly slides between pages with left/right arrows while progressively fetching
+ *   subsequent batches via backend cursor pagination without duplicates or reordering.
  */
 export function RecommendationCarouselSection({
   mode,
@@ -40,20 +41,11 @@ export function RecommendationCarouselSection({
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
   const [fetchError, setFetchError] = useState(false);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const fetchingMoreRef = useRef(false);
-
-  const updateScrollButtons = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 12);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 12 || hasMore);
-  }, [hasMore]);
 
   const loadInitial = useCallback(
     async (isActive: () => boolean) => {
@@ -74,6 +66,7 @@ export function RecommendationCarouselSection({
           mapped.push(mapPublicMemberToEntrepreneur(member));
         }
         setFetchError(false);
+        setPageIndex(0);
         setItems(mapped);
         setNextCursor(res.nextCursor ?? null);
         setHasMore(Boolean(res.hasMore && res.nextCursor));
@@ -83,6 +76,7 @@ export function RecommendationCarouselSection({
       } catch {
         if (isActive()) {
           setItems([]);
+          setPageIndex(0);
           setHasMore(false);
           setNextCursor(null);
           setTotalCount(0);
@@ -114,6 +108,7 @@ export function RecommendationCarouselSection({
           mapped.push(mapPublicMemberToEntrepreneur(member));
         }
         setFetchError(false);
+        setPageIndex(0);
         setItems(mapped);
         setNextCursor(res.nextCursor ?? null);
         setHasMore(Boolean(res.hasMore && res.nextCursor));
@@ -124,6 +119,7 @@ export function RecommendationCarouselSection({
       .catch(() => {
         if (active) {
           setItems([]);
+          setPageIndex(0);
           setHasMore(false);
           setNextCursor(null);
           setTotalCount(0);
@@ -172,7 +168,6 @@ export function RecommendationCarouselSection({
       setNextCursor(res.nextCursor ?? null);
       setHasMore(Boolean(res.hasMore && res.nextCursor));
     } catch {
-      // Stop attempting auto-pagination on transient failure
       setHasMore(false);
     } finally {
       fetchingMoreRef.current = false;
@@ -180,34 +175,34 @@ export function RecommendationCarouselSection({
     }
   }, [hasMore, mode, nextCursor]);
 
-  useEffect(() => {
-    updateScrollButtons();
-    const el = scrollRef.current;
-    if (!el) return;
-    const handleResize = () => updateScrollButtons();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [items.length, hasMore, updateScrollButtons]);
-
-  const handleScroll = () => {
-    updateScrollButtons();
-    const el = scrollRef.current;
-    if (!el) return;
-    const nearEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 380;
-    if (nearEnd && hasMore && !fetchingMoreRef.current) {
-      void loadMore();
+  const pages = useMemo(() => {
+    const chunks: Entrepreneur[][] = [];
+    for (let i = 0; i < items.length; i += CARDS_PER_PAGE) {
+      chunks.push(items.slice(i, i + CARDS_PER_PAGE));
     }
-  };
+    return chunks;
+  }, [items]);
 
-  const scrollTrack = (direction: -1 | 1) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.floor(el.clientWidth * 0.78));
-    el.scrollBy({ left: direction * step, behavior: "smooth" });
-    if (direction === 1 && hasMore && !fetchingMoreRef.current) {
-      const nearEndAfterScroll = el.scrollLeft + step + el.clientWidth >= el.scrollWidth - 380;
-      if (nearEndAfterScroll) {
-        void loadMore();
+  const totalPages = pages.length;
+  const safePageIndex = totalPages > 0 ? Math.min(pageIndex, totalPages - 1) : 0;
+  const canGoLeft = safePageIndex > 0;
+  const canGoRight = safePageIndex < totalPages - 1 || hasMore;
+
+  const handlePageChange = async (direction: -1 | 1) => {
+    if (direction === -1 && canGoLeft) {
+      setPageIndex(safePageIndex - 1);
+      return;
+    }
+    if (direction === 1) {
+      const nextIdx = safePageIndex + 1;
+      if (nextIdx < totalPages) {
+        setPageIndex(nextIdx);
+        if (nextIdx >= totalPages - 1 && hasMore && !fetchingMoreRef.current) {
+          void loadMore();
+        }
+      } else if (hasMore && !fetchingMoreRef.current) {
+        await loadMore();
+        setPageIndex((curr) => curr + 1);
       }
     }
   };
@@ -218,119 +213,160 @@ export function RecommendationCarouselSection({
 
   return (
     <section className="mt-8">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-zinc-950 flex items-center gap-2.5">
           {title}
           {!loading && (
-            <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
+            <span className="flex h-6 min-w-6 px-2 items-center justify-center rounded-full bg-zinc-900 text-white text-xs font-semibold">
               {totalCount}
             </span>
           )}
         </h2>
-        <Link
-          href={resolvedViewAllHref}
-          className="text-sm font-medium text-primary hover:underline"
-        >
-          View All
-        </Link>
+        <div className="flex items-center gap-3">
+          {totalPages > 1 && (
+            <div className="flex sm:hidden items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handlePageChange(-1)}
+                disabled={!canGoLeft}
+                aria-label={`Previous ${title} page`}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-card text-zinc-900 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePageChange(1)}
+                disabled={!canGoRight || loadingMore}
+                aria-label={`Next ${title} page`}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-card text-zinc-900 disabled:opacity-40"
+              >
+                {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-4 w-4" />}
+              </button>
+            </div>
+          )}
+          <Link
+            href={resolvedViewAllHref}
+            className="text-sm font-semibold text-zinc-900 hover:text-primary transition-colors"
+          >
+            View All
+          </Link>
+        </div>
       </div>
 
       {loading ? (
-        <div role="status" className="flex gap-4 overflow-hidden pb-2">
-          {[1, 2, 3, 4].map((skeleton) => (
+        <div role="status" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1, 2, 3, 4, 5, 6].map((skeleton) => (
             <div
               key={skeleton}
-              className="w-[260px] sm:w-[285px] lg:w-[300px] h-64 shrink-0 rounded-2xl border border-border/60 bg-card p-4 animate-pulse space-y-3"
+              className="h-64 rounded-2xl border border-zinc-200 bg-card p-5 animate-pulse space-y-3"
             >
               <div className="flex items-center gap-3">
-                <div className="h-11 w-11 rounded-full bg-muted shrink-0" />
+                <div className="h-11 w-11 rounded-full bg-zinc-200 shrink-0" />
                 <div className="space-y-2 flex-1">
-                  <div className="h-3.5 w-3/4 rounded bg-muted" />
-                  <div className="h-3 w-1/2 rounded bg-muted" />
+                  <div className="h-3.5 w-3/4 rounded bg-zinc-200" />
+                  <div className="h-3 w-1/2 rounded bg-zinc-200" />
                 </div>
               </div>
               <div className="space-y-2 pt-2">
-                <div className="h-3 w-full rounded bg-muted" />
-                <div className="h-3 w-2/3 rounded bg-muted" />
+                <div className="h-3 w-full rounded bg-zinc-200" />
+                <div className="h-3 w-2/3 rounded bg-zinc-200" />
               </div>
               <div className="pt-3 flex gap-2">
-                <div className="h-8 flex-1 rounded-lg bg-muted" />
-                <div className="h-8 flex-1 rounded-lg bg-muted" />
+                <div className="h-8 flex-1 rounded-lg bg-zinc-200" />
+                <div className="h-8 flex-1 rounded-lg bg-zinc-200" />
               </div>
             </div>
           ))}
           <span className="sr-only">Loading {title}...</span>
         </div>
       ) : items.length > 0 ? (
-        <div className="relative group/carousel">
-          <button
-            type="button"
-            onClick={() => scrollTrack(-1)}
-            disabled={!canScrollLeft}
-            aria-label={`Scroll ${title} left`}
-            className={`hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 h-9 w-9 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
-              canScrollLeft
-                ? "border-primary/40 text-primary hover:bg-primary hover:text-white cursor-pointer opacity-95 hover:scale-105"
-                : "border-border/50 text-muted-foreground/30 cursor-not-allowed opacity-0 group-hover/carousel:opacity-60"
-            }`}
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 no-scrollbar"
-          >
-            {items.map((person) => (
-              <div
-                key={person.id}
-                className="w-[265px] sm:w-[285px] lg:w-[300px] shrink-0 snap-start"
+        <div className="relative">
+          {(totalPages > 1 || hasMore) && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handlePageChange(-1)}
+                disabled={!canGoLeft}
+                aria-label={`Previous ${title}`}
+                className={`hidden sm:flex absolute -left-3 lg:-left-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
+                  canGoLeft
+                    ? "border-zinc-300 text-zinc-900 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 cursor-pointer hover:scale-105"
+                    : "border-zinc-200 text-zinc-300 cursor-not-allowed opacity-50"
+                }`}
               >
-                <EntrepreneurCard
-                  entrepreneur={person}
-                  matchPercentage={showMatchPercentage ? person.matchPercentage : undefined}
-                  compact
-                />
-              </div>
-            ))}
+                <ChevronLeft className="h-5 w-5" />
+              </button>
 
-            {loadingMore && (
-              <div className="w-[180px] shrink-0 flex flex-col items-center justify-center rounded-2xl border border-dashed border-orange-200 bg-card/70 p-4 text-xs text-muted-foreground">
-                <Loader2 className="h-5 w-5 animate-spin text-primary mb-2" />
-                <span>Loading more...</span>
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={() => void handlePageChange(1)}
+                disabled={!canGoRight || loadingMore}
+                aria-label={`Next ${title}`}
+                className={`hidden sm:flex absolute -right-3 lg:-right-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
+                  canGoRight
+                    ? "border-zinc-300 text-zinc-900 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 cursor-pointer hover:scale-105"
+                    : "border-zinc-200 text-zinc-300 cursor-not-allowed opacity-50"
+                }`}
+              >
+                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-5 w-5" />}
+              </button>
+            </>
+          )}
+
+          <div className="overflow-hidden">
+            <div
+              className="flex transition-transform duration-300 ease-out"
+              style={{ transform: `translateX(-${safePageIndex * 100}%)` }}
+            >
+              {pages.map((pageItems, idx) => (
+                <div
+                  key={idx}
+                  className="w-full shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 py-1"
+                >
+                  {pageItems.map((person) => (
+                    <EntrepreneurCard
+                      key={person.id}
+                      entrepreneur={person}
+                      matchPercentage={showMatchPercentage ? person.matchPercentage : undefined}
+                      compact
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => scrollTrack(1)}
-            disabled={!canScrollRight}
-            aria-label={`Scroll ${title} right`}
-            className={`hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 h-9 w-9 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
-              canScrollRight
-                ? "border-primary/40 text-primary hover:bg-primary hover:text-white cursor-pointer opacity-95 hover:scale-105"
-                : "border-border/50 text-muted-foreground/30 cursor-not-allowed opacity-0 group-hover/carousel:opacity-60"
-            }`}
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-1.5 mt-4">
+              {pages.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setPageIndex(idx)}
+                  aria-label={`Go to ${title} page ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                    idx === safePageIndex ? "w-6 bg-zinc-900" : "w-2 bg-zinc-300 hover:bg-zinc-500"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : fetchError ? (
-        <div className="text-center py-8 border border-dashed border-orange-200/80 rounded-2xl bg-card space-y-3">
-          <p className="text-muted-foreground text-sm">Recommendations are temporarily unavailable.</p>
+        <div className="text-center py-8 border border-dashed border-zinc-300 rounded-2xl bg-card space-y-3">
+          <p className="text-zinc-800 text-sm font-medium">Recommendations are temporarily unavailable.</p>
           <button
             type="button"
             onClick={handleRetry}
-            className="inline-flex items-center rounded-full border border-primary/40 px-4 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center rounded-full border border-zinc-900 px-4 py-1.5 text-xs font-medium text-zinc-900 hover:bg-zinc-900 hover:text-white transition-colors cursor-pointer"
           >
             Retry
           </button>
         </div>
       ) : (
-        <div className="text-center py-8 border border-dashed border-orange-200/60 rounded-2xl bg-card">
-          <p className="text-muted-foreground text-sm">No recommendations available right now.</p>
+        <div className="text-center py-8 border border-dashed border-zinc-200 rounded-2xl bg-card">
+          <p className="text-zinc-700 text-sm">No recommendations available right now.</p>
         </div>
       )}
     </section>

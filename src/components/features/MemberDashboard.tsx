@@ -253,17 +253,17 @@ export function MemberDashboard() {
                           {e.status}
                         </span>
                       </div>
-                      <h3 className="text-xl font-bold mb-2 text-foreground">{e.title}</h3>
-                      <p className="text-foreground/80 text-sm leading-relaxed whitespace-pre-wrap mb-4">
+                      <h3 className="text-xl font-bold mb-2 text-zinc-950">{e.title}</h3>
+                      <p className="text-zinc-800 text-sm leading-relaxed whitespace-pre-wrap mb-4">
                         {e.description}
                       </p>
-                      <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-medium">
+                      <div className="flex flex-wrap gap-4 text-sm text-zinc-700 font-medium">
                         <div className="flex items-center">
-                          <Clock className="w-4 h-4 mr-1.5 text-[#7C7670]" />
+                          <Clock className="w-4 h-4 mr-1.5 text-zinc-700" />
                           {e.time}
                         </div>
                         <div className="flex items-center">
-                          <MapPin className="w-4 h-4 mr-1.5 text-[#7C7670]" />
+                          <MapPin className="w-4 h-4 mr-1.5 text-zinc-700" />
                           {e.location}
                         </div>
                       </div>
