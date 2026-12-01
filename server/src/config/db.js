@@ -19,13 +19,13 @@ if (!Number.isInteger(statementTimeoutMs) || statementTimeoutMs < 500 || stateme
 }
 
 const sslEnabled = process.env.DB_SSL === "true";
-const sslCa = process.env.DB_SSL_CA;
+const sslCaPath = process.env.DB_SSL_CA_PATH;
 
 const ssl = sslEnabled
   ? {
-    rejectUnauthorized: true,
-    ...(sslCa ? { ca: sslCa } : {})
-  }
+       rejectUnauthorized: true,
+      ...(sslCaPath ? { ca: fs.readFileSync(path.resolve(sslCaPath), "utf8") } : {}),
+    }
   : undefined;
 
 const pool = new Pool({
