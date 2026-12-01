@@ -18,6 +18,7 @@ const { authenticateUser, requireActiveAccount } = require("./middleware/auth");
 const handleError = require("./middleware/error-handler");
 
 const app = express();
+app.set("trust proxy", 1);
 app.locals.databasePool = pool;
 const port = Number(process.env.PORT || 5000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -33,7 +34,6 @@ if (allowedOrigins.size === 0) {
   throw new Error("Configure CORS_ORIGINS with the trusted frontend origin(s).");
 }
 
-app.set("trust proxy", process.env.TRUST_PROXY === "1" ? 1 : false);
 app.use(helmet({
   strictTransportSecurity: process.env.NODE_ENV === "production"
     ? { maxAge: 31536000 }
