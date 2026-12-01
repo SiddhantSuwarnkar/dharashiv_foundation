@@ -259,22 +259,22 @@ export function RecommendationCarouselSection({
           {[1, 2, 3, 4, 5, 6].map((skeleton) => (
             <div
               key={skeleton}
-              className="h-[345px] rounded-2xl border border-zinc-200 bg-card p-5 animate-pulse space-y-4"
+              className="h-[390px] rounded-2xl border border-zinc-200 bg-card p-6 animate-pulse space-y-4"
             >
-              <div className="flex items-center gap-3">
-                <div className="h-11 w-11 rounded-full bg-zinc-200 shrink-0" />
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-full bg-zinc-200 shrink-0" />
                 <div className="space-y-2 flex-1">
-                  <div className="h-3.5 w-3/4 rounded bg-zinc-200" />
-                  <div className="h-3 w-1/2 rounded bg-zinc-200" />
+                  <div className="h-4 w-3/4 rounded bg-zinc-200" />
+                  <div className="h-3.5 w-1/2 rounded bg-zinc-200" />
                 </div>
               </div>
-              <div className="space-y-2 pt-2">
-                <div className="h-3 w-full rounded bg-zinc-200" />
-                <div className="h-3 w-2/3 rounded bg-zinc-200" />
+              <div className="space-y-2.5 pt-3">
+                <div className="h-3.5 w-full rounded bg-zinc-200" />
+                <div className="h-3.5 w-2/3 rounded bg-zinc-200" />
               </div>
-              <div className="pt-3 flex gap-2">
-                <div className="h-8 flex-1 rounded-lg bg-zinc-200" />
-                <div className="h-8 flex-1 rounded-lg bg-zinc-200" />
+              <div className="pt-4 flex gap-3">
+                <div className="h-11 flex-1 rounded-[12px] bg-zinc-200" />
+                <div className="h-11 flex-1 rounded-[12px] bg-zinc-200" />
               </div>
             </div>
           ))}
@@ -329,7 +329,6 @@ export function RecommendationCarouselSection({
                       key={person.id}
                       entrepreneur={person}
                       matchPercentage={showMatchPercentage ? person.matchPercentage : undefined}
-                      compact
                     />
                   ))}
                 </div>

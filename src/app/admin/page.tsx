@@ -1,6 +1,5 @@
 import { ProfileCompletionNudge } from "@/components/shared/ProfileCompletionNudge";
 import { AdminDashboardStats } from "@/components/features/AdminDashboardStats";
-import { RecommendationCarouselSection } from "@/components/shared/RecommendationCarouselSection";
 
 export default function AdminDashboardPage() {
   return (
@@ -11,17 +10,6 @@ export default function AdminDashboardPage() {
       </div>
 
       <ProfileCompletionNudge role="admin" />
-      <RecommendationCarouselSection
-        mode="social"
-        title="People You May Know"
-        viewAllHref="/admin/members"
-      />
-      <RecommendationCarouselSection
-        mode="opportunities"
-        title="Opportunities"
-        viewAllHref="/admin/members"
-        showMatchPercentage
-      />
       <AdminDashboardStats />
     </div>
   );
