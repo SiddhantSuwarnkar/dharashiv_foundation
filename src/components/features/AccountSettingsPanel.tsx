@@ -53,10 +53,10 @@ export function AccountSettingsPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-primary" />Password and security</CardTitle>
-          <CardDescription>Update your password through the existing Supabase security flow.</CardDescription>
+          <CardDescription>Verify your current password before setting a new password.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-muted-foreground">Your password is not stored in the application database.</p>
+          <p className="text-sm text-muted-foreground">For security, you will be asked to confirm your current password first.</p>
           <Button asChild variant="outline"><Link href="/reset-password">Change password</Link></Button>
         </CardContent>
       </Card>

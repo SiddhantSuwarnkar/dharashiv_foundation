@@ -1,6 +1,7 @@
 const express = require("express");
 const { authenticateUser } = require("../middleware/auth");
 const { pool } = require("../config/db");
+const { updateUserPassword, verifyUserPassword } = require("../config/supabase");
 const { logger } = require("../lib/logger");
 const {
   RegistrationValidationError,
@@ -8,7 +9,12 @@ const {
   getApplicationAccount,
 } = require("../services/registration");
 
-function createAuthRouter({ databasePool = pool, authenticate = authenticateUser } = {}) {
+function createAuthRouter({
+  databasePool = pool,
+  authenticate = authenticateUser,
+  verifyPassword = verifyUserPassword,
+  updatePassword = updateUserPassword,
+} = {}) {
   const router = express.Router();
 
   router.get("/business-categories", async (_req, res) => {
@@ -86,6 +92,120 @@ function createAuthRouter({ databasePool = pool, authenticate = authenticateUser
         error: {
           code: "registration_failed",
           message: "Unable to complete registration. Please try again.",
+        },
+      });
+    }
+  });
+
+  router.post("/verify-password", authenticate, async (req, res) => {
+    const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+    if (!currentPassword || currentPassword.length > 256) {
+      return res.status(400).json({
+        error: { code: "invalid_current_password", message: "Current password is required." },
+      });
+    }
+    if (!req.user?.email) {
+      return res.status(400).json({
+        error: { code: "email_required", message: "Account email is unavailable for password verification." },
+      });
+    }
+
+    try {
+      const matched = await verifyPassword(req.user.email, req.user.id, currentPassword);
+      if (!matched) {
+        return res.status(400).json({
+          error: { code: "invalid_current_password", message: "Current password is incorrect." },
+        });
+      }
+      return res.json({ verified: true });
+    } catch (error) {
+      logger.error("Current password verification failed.", {
+        code: error?.code || "unknown",
+        name: error?.name || "Error",
+      });
+      return res.status(503).json({
+        error: {
+          code: "password_verification_unavailable",
+          message: "Unable to verify current password right now. Please try again.",
+        },
+      });
+    }
+  });
+
+  router.post("/change-password", authenticate, async (req, res) => {
+    const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+    const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+    if (!currentPassword || currentPassword.length > 256) {
+      return res.status(400).json({
+        error: { code: "invalid_current_password", message: "Current password is required." },
+      });
+    }
+    if (newPassword.length < 8 || newPassword.length > 256) {
+      return res.status(400).json({
+        error: { code: "weak_password", message: "Choose a new password with at least 8 characters." },
+      });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({
+        error: { code: "same_password", message: "New password must be different from your current password." },
+      });
+    }
+    if (!req.user?.email) {
+      return res.status(400).json({
+        error: { code: "email_required", message: "Account email is unavailable for password update." },
+      });
+    }
+
+    try {
+      const matched = await verifyPassword(req.user.email, req.user.id, currentPassword);
+      if (!matched) {
+        return res.status(400).json({
+          error: { code: "invalid_current_password", message: "Current password is incorrect." },
+        });
+      }
+
+      const authHeader = req.get("authorization") || "";
+      const tokenMatch = /^Bearer\s+(\S+)$/i.exec(authHeader);
+      if (!tokenMatch) {
+        return res.status(401).json({
+          error: { code: "missing_token", message: "A valid Bearer token is required." },
+        });
+      }
+
+      await updatePassword(tokenMatch[1], newPassword);
+
+      // Best-effort immutable audit log if local user & 006 audit table exist
+      try {
+        await databasePool.query(
+          `INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata)
+           SELECT id, 'PASSWORD_CHANGED', 'USER', id::text, '{"source":"settings"}'::jsonb
+             FROM users
+            WHERE supabase_uid = $1`,
+          [req.user.id]
+        );
+      } catch {
+        // Ignore if 006 audit table is not yet created
+      }
+
+      return res.json({ updated: true, message: "Your password has been updated." });
+    } catch (error) {
+      if (error?.statusCode >= 400 && error?.statusCode < 500) {
+        return res.status(400).json({
+          error: {
+            code: error.code || "password_update_failed",
+            message: error.message || "Unable to update password.",
+          },
+        });
+      }
+      logger.error("Password change failed.", {
+        code: error?.code || "unknown",
+        name: error?.name || "Error",
+      });
+      return res.status(503).json({
+        error: {
+          code: "password_update_unavailable",
+          message: "Unable to update your password right now. Please try again.",
         },
       });
     }

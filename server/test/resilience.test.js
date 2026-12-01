@@ -17,6 +17,7 @@ const { handleError, HttpError } = require("../src/lib/errors");
 const { notifyActiveAdmins } = require("../src/services/notifications");
 const { exportMyProfileData } = require("../src/services/profile");
 const { completeRegistration } = require("../src/services/registration");
+const { createAuthRouter } = require("../src/routes/auth");
 
 test("redactSensitive scrubs PII, secrets, Bearer tokens, and JWTs", () => {
   const cleaned = redactSensitive({
@@ -237,4 +238,70 @@ test("completeRegistration falls back cleanly via savepoint when 006 consent col
   assert.equal(result.profile.full_name, "Fallback Member");
   assert.ok(queries.some(({ sql }) => sql === "ROLLBACK TO SAVEPOINT before_profile_insert"));
   assert.ok(queries.some(({ sql }) => sql === "COMMIT"));
+});
+
+test("auth password verify and change endpoints require valid current password before updating", async () => {
+  let updatedPassword = null;
+  const router = createAuthRouter({
+    databasePool: { async query() { return { rows: [] }; } },
+    authenticate(req, _res, next) {
+      req.user = { id: "sb-user-1", email: "user@example.com" };
+      next();
+    },
+    async verifyPassword(email, userId, password) {
+      return email === "user@example.com" && userId === "sb-user-1" && password === "OldPass123!";
+    },
+    async updatePassword(_token, newPassword) {
+      updatedPassword = newPassword;
+      return true;
+    },
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/auth", router);
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  try {
+    const wrongVerify = await fetch(`http://127.0.0.1:${port}/api/auth/verify-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ currentPassword: "WrongPassword" }),
+    });
+    assert.equal(wrongVerify.status, 400);
+
+    const okVerify = await fetch(`http://127.0.0.1:${port}/api/auth/verify-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ currentPassword: "OldPass123!" }),
+    });
+    assert.equal(okVerify.status, 200);
+    assert.deepEqual(await okVerify.json(), { verified: true });
+
+    const bypassChange = await fetch(`http://127.0.0.1:${port}/api/auth/change-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ currentPassword: "WrongPassword", newPassword: "NewPass456!" }),
+    });
+    assert.equal(bypassChange.status, 400);
+    assert.equal(updatedPassword, null);
+
+    const samePassChange = await fetch(`http://127.0.0.1:${port}/api/auth/change-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ currentPassword: "OldPass123!", newPassword: "OldPass123!" }),
+    });
+    assert.equal(samePassChange.status, 400);
+
+    const okChange = await fetch(`http://127.0.0.1:${port}/api/auth/change-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ currentPassword: "OldPass123!", newPassword: "NewPass456!" }),
+    });
+    assert.equal(okChange.status, 200);
+    assert.equal(updatedPassword, "NewPass456!");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
 });

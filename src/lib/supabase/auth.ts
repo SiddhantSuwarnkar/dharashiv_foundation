@@ -315,6 +315,46 @@ export async function completeBackendRegistration(
   };
 }
 
+export async function verifyCurrentPassword(accessToken: string, currentPassword: string): Promise<void> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const response = await fetch(`${apiUrl}/api/auth/verify-password`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ currentPassword }),
+    cache: "no-store",
+  });
+
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(getBackendErrorMessage(result, "Current password is incorrect."));
+  }
+}
+
+export async function changeAccountPassword(
+  accessToken: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const response = await fetch(`${apiUrl}/api/auth/change-password`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ currentPassword, newPassword }),
+    cache: "no-store",
+  });
+
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(getBackendErrorMessage(result, "Unable to update your password."));
+  }
+}
+
 function getBackendErrorMessage(value: unknown, fallback: string) {
   if (!isObject(value)) return fallback;
   const errorBody = isObject(value.error) ? value.error : value;
