@@ -5,7 +5,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { 
-  LayoutDashboard, Search, Users, UserCheck,
+  LayoutDashboard, Users, UserCheck,
   ListTree, Megaphone, Calendar, Bell, Network, Settings,
   LogOut, Briefcase, UserCircle, ClipboardList, BarChart3, UserCog
 } from "lucide-react";
@@ -27,7 +27,6 @@ export function AdminSidebar() {
 
   const mainNav = [
     { href: "/admin", label: "Dashboard", icon: <LayoutDashboard className="w-5 h-5" /> },
-    { href: "/admin/discover", label: "Discover", icon: <Search className="w-5 h-5" /> },
   ];
   
   const managementNav = [

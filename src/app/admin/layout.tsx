@@ -10,7 +10,6 @@ import { Avatar } from "@/components/ui/Avatar";
 
 const adminNavigation = [
   { href: "/admin", label: "Dashboard" },
-  { href: "/admin/discover", label: "Discover" },
   { href: "/admin/members", label: "Members" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/events", label: "Events" },
