@@ -150,6 +150,21 @@ export interface ApiPublicMember extends ApiDiscoverMember {
   } | null;
   biography: string | null;
   interests: string | null;
+  social_score?: number;
+  professional_score?: number;
+  hybrid_score?: number;
+  match_percentage?: number;
+  recommendation_reason?: string | null;
+}
+
+export interface ApiRecommendationPage<T> {
+  data: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  meta?: {
+    mode: "recommended" | "social" | "opportunities";
+    totalCandidates: number;
+  };
 }
 
 export interface ApiConnection {

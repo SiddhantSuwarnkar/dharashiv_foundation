@@ -107,7 +107,7 @@ export function AdminCategoriesPanel() {
   };
 
   return (
-    <div className="animate-in fade-in duration-500 max-w-[1400px] mx-auto bg-background min-h-screen">
+    <div className="animate-in fade-in duration-500 w-full max-w-[1400px] mx-auto bg-background">
       {/* Header */}
       <div className="mb-6">
         <h2 className="text-2xl font-bold tracking-tight text-foreground">Categories</h2>

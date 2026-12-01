@@ -143,9 +143,9 @@ async function dashboardStats(pool) {
         WHERE status='PUBLISHED' AND (expires_at IS NULL OR expires_at>NOW())`
     ),
     pool.query(
-      `SELECT id,title,status,published_at,updated_at FROM announcements
+      `SELECT id,title,content,is_pinned,status,published_at,updated_at FROM announcements
         WHERE status='PUBLISHED' AND (expires_at IS NULL OR expires_at>NOW())
-        ORDER BY published_at DESC NULLS LAST LIMIT 5`
+        ORDER BY is_pinned DESC, published_at DESC NULLS LAST LIMIT 5`
     ),
   ]);
   const memberCounts = groupedCounts(members.rows, [...accountStatuses]);
@@ -266,11 +266,19 @@ async function memberAnalytics(pool, query = {}) {
   };
 }
 
-async function promoteMember(pool, memberId, actorId) {
+async function changeSystemRole(pool, memberId, actorId, targetRole) {
+  const isPromote = targetRole === "SYSTEM_ADMIN";
+  const expectedCurrentRole = isPromote ? "GENERAL_MEMBER" : "SYSTEM_ADMIN";
   const targetId = uuid(memberId, "memberId");
   const administratorId = uuid(actorId, "actorId");
   if (targetId === administratorId) {
-    throw new HttpError(400, "self_promotion_forbidden", "You cannot promote your own account.");
+    throw new HttpError(
+      400,
+      isPromote ? "self_promotion_forbidden" : "self_demotion_forbidden",
+      isPromote
+        ? "You cannot promote your own account."
+        : "You cannot remove your own administrator role."
+    );
   }
   const client = await pool.connect();
   try {
@@ -280,8 +288,14 @@ async function promoteMember(pool, memberId, actorId) {
       [targetId]
     );
     if (!rows[0]) throw new HttpError(404, "member_not_found", "Member not found.");
-    if (rows[0].role !== "GENERAL_MEMBER" || rows[0].status !== "ACTIVE") {
-      throw new HttpError(409, "member_not_promotable", "Only active General Members can be promoted.");
+    if (rows[0].role !== expectedCurrentRole || rows[0].status !== "ACTIVE") {
+      throw new HttpError(
+        409,
+        isPromote ? "member_not_promotable" : "member_not_demotable",
+        isPromote
+          ? "Only active General Members can be promoted."
+          : "Only active System Admins can be removed from admin role."
+      );
     }
     const { rows: actorRows } = await client.query(
       "SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE",
@@ -290,25 +304,42 @@ async function promoteMember(pool, memberId, actorId) {
     if (!actorRows[0] || actorRows[0].role !== "SYSTEM_ADMIN" || actorRows[0].status !== "ACTIVE") {
       throw new HttpError(403, "insufficient_permissions", "An active System Admin is required.");
     }
-    await client.query("UPDATE users SET role='SYSTEM_ADMIN',updated_at=NOW() WHERE id=$1", [targetId]);
+    if (!isPromote) {
+      const { rows: adminCountRows } = await client.query(
+        "SELECT COUNT(*)::int AS admin_count FROM users WHERE role='SYSTEM_ADMIN' AND status='ACTIVE'"
+      );
+      if ((adminCountRows[0]?.admin_count ?? 0) <= 1) {
+        throw new HttpError(409, "last_admin_protected", "At least one active System Admin must remain.");
+      }
+    }
+    const roleSqlLiteral = isPromote ? "'SYSTEM_ADMIN'" : "'GENERAL_MEMBER'";
+    await client.query(`UPDATE users SET role=${roleSqlLiteral},updated_at=NOW() WHERE id=$1`, [targetId]);
     const { rows: auditRows } = await client.query(
       `INSERT INTO system_role_change_audit
          (target_user_id,changed_by,previous_role,new_role)
-       VALUES ($1,$2,'GENERAL_MEMBER','SYSTEM_ADMIN')
+       VALUES ($1,$2,$3,$4)
        RETURNING id,target_user_id,changed_by,previous_role,new_role,changed_at`,
-      [targetId, administratorId]
+      [targetId, administratorId, expectedCurrentRole, targetRole]
     );
     await client.query("COMMIT");
     return auditRows[0];
   } catch (error) {
     try { await client.query("ROLLBACK"); }
     catch (rollbackError) {
-      console.error("System role promotion rollback failed.", { code: rollbackError.code || "unknown" });
+      console.error("System role change rollback failed.", { code: rollbackError.code || "unknown" });
     }
     throw error;
   } finally {
     client.release();
   }
+}
+
+async function promoteMember(pool, memberId, actorId) {
+  return changeSystemRole(pool, memberId, actorId, "SYSTEM_ADMIN");
+}
+
+async function demoteMember(pool, memberId, actorId) {
+  return changeSystemRole(pool, memberId, actorId, "GENERAL_MEMBER");
 }
 
 async function listRoleChanges(pool, query = {}) {
@@ -413,6 +444,7 @@ module.exports = {
   createBusinessCategory,
   dashboardStats,
   deleteBusinessCategory,
+  demoteMember,
   getMemberDetails,
   listBusinessCategories,
   listRoleChanges,

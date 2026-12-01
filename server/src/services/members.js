@@ -149,4 +149,4 @@ async function getPublicMember(pool, requesterId, memberId) {
   return publicProfile(rows[0]);
 }
 
-module.exports = { getPublicMember, listPublicMembers };
+module.exports = { categoryFilter, getPublicMember, listPublicMembers, publicProfile };

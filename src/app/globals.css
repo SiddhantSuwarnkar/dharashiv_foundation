@@ -68,6 +68,11 @@
   * {
     @apply border-border;
   }
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
   body {
     @apply text-foreground bg-background;
     min-height: 100vh;

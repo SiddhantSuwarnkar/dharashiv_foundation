@@ -1,7 +1,12 @@
 "use client";
 
-import { UnavailableFeature } from "@/components/shared/UnavailableFeature";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function AdminDiscoverPage() {
-  return <UnavailableFeature title="Member discovery is unavailable" description="The V1 permissions do not define a member directory or public profile visibility. This page does not display mock member records." returnHref="/admin" />;
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/admin");
+  }, [router]);
+  return null;
 }

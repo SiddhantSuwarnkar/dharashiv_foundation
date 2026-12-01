@@ -15,7 +15,7 @@ interface DashboardStats {
   upcoming_events: { id: string; title: string; start_at: string; location: string | null }[];
   recent_applications: { id: string; full_name: string; status: string; created_at: string; job_title: string }[];
   recent_registrations: { id: string; status: string; created_at: string; event_title: string; start_at: string; full_name: string }[];
-  recent_announcements: { id: string; title: string; published_at: string | null; updated_at: string }[];
+  recent_announcements: { id: string; title: string; content?: string; is_pinned?: boolean; published_at: string | null; updated_at: string }[];
 }
 
 export function AdminDashboardStats() {
@@ -57,8 +57,17 @@ export function AdminDashboardStats() {
       <ActivitySection title="Upcoming events" href="/admin/events">
         {stats.upcoming_events.length ? stats.upcoming_events.map((event) => <div key={event.id} className="border-b py-2 text-sm last:border-0"><p className="font-medium">{event.title}</p><p className="text-muted-foreground">{new Date(event.start_at).toLocaleString()} · {event.location || "Location not specified"}</p></div>) : <p className="text-sm text-muted-foreground">No upcoming events.</p>}
       </ActivitySection>
-      <ActivitySection title="Published announcements" href="/admin/announcements">
-        {stats.recent_announcements.length ? stats.recent_announcements.map((announcement) => <div key={announcement.id} className="border-b py-2 text-sm last:border-0"><p className="font-medium">{announcement.title}</p><p className="text-muted-foreground">Published {announcement.published_at ? new Date(announcement.published_at).toLocaleDateString() : "date unavailable"}</p></div>) : <p className="text-sm text-muted-foreground">No published announcements.</p>}
+      <ActivitySection title="Community Updates (Announcements)" href="/admin/announcements">
+        {stats.recent_announcements.length ? stats.recent_announcements.map((announcement) => (
+          <Link key={announcement.id} href="/admin/announcements" className="block border-b py-2 text-sm last:border-0 hover:bg-muted/30 rounded px-1 transition-colors">
+            <div className="flex items-center gap-2">
+              <p className="font-medium text-foreground">{announcement.title}</p>
+              {announcement.is_pinned && <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-orange-100 text-primary">Pinned</span>}
+            </div>
+            {announcement.content && <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{announcement.content}</p>}
+            <p className="text-xs text-muted-foreground mt-0.5">Published {announcement.published_at ? new Date(announcement.published_at).toLocaleDateString() : "date unavailable"}</p>
+          </Link>
+        )) : <p className="text-sm text-muted-foreground">No published announcements.</p>}
       </ActivitySection>
       <ActivitySection title="Recent applications" href="/admin/jobs">
         {stats.recent_applications.length ? stats.recent_applications.map((application) => <div key={application.id} className="border-b py-2 text-sm last:border-0"><p className="font-medium">{application.full_name} · {application.job_title}</p><p className="text-muted-foreground">{application.status.replaceAll("_", " ")} · {new Date(application.created_at).toLocaleString()}</p></div>) : <p className="text-sm text-muted-foreground">No applications yet.</p>}

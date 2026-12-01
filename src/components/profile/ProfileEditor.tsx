@@ -96,10 +96,15 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
         setProfile(profileResult.data);
         setCategories(categoryResult.data);
         if (profileResult.data.profile_image_file_id) {
-          const response = await apiFetch(`/api/files/${profileResult.data.profile_image_file_id}`);
-          if (!response.ok) throw new Error("Unable to load your profile image.");
-          objectUrl = URL.createObjectURL(await response.blob());
-          if (active) setImageUrl(objectUrl);
+          try {
+            const response = await apiFetch(`/api/files/${profileResult.data.profile_image_file_id}`);
+            if (response.ok) {
+              objectUrl = URL.createObjectURL(await response.blob());
+              if (active) setImageUrl(objectUrl);
+            }
+          } catch {
+            // Ignore missing/unreachable profile image so user can still edit their profile.
+          }
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load your profile.");
@@ -259,6 +264,7 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
       body.append("file", file);
       const result = await apiRequest<{ data: { fileId: string } }>("/api/profile/me/resume", { method: "POST", body });
       setProfile((current) => current ? { ...current, resume_file_id: result.data.fileId } : current);
+      await refreshIdentity();
       setNotice("Your private profile resume was updated.");
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Unable to upload your resume.");
@@ -269,6 +275,7 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
     try {
       await apiRequest("/api/profile/me/resume", { method: "DELETE" });
       setProfile((current) => current ? { ...current, resume_file_id: null } : current);
+      await refreshIdentity();
       setNotice("Your profile resume was removed.");
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to remove your resume.");
@@ -300,6 +307,23 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
         <h1 className="text-2xl font-bold tracking-tight">Edit Profile</h1>
         <p className="mt-1 text-sm text-muted-foreground">Update the information associated with your application account.</p>
       </div>
+      <Card className="border-orange-200/70 bg-orange-50/40">
+        <CardContent className="p-4 space-y-2">
+          <div className="flex items-center justify-between text-sm font-medium">
+            <span>Profile Completion</span>
+            <span className="font-bold text-primary">{profile.profile_completion_percent}%</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-orange-100 overflow-hidden">
+            <div
+              className="h-full bg-primary transition-all duration-500"
+              style={{ width: `${profile.profile_completion_percent}%` }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Add your profile photo, biography, interests, resume, and category details to complete your profile. Visibility checkboxes are preferences and do not affect completion.
+          </p>
+        </CardContent>
+      </Card>
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</div>}
       <form onSubmit={handleSubmit} className="space-y-6">

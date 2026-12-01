@@ -63,3 +63,20 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
+
+const fileBlobCache = new Map<string, Promise<Blob | null>>();
+
+export function fetchAuthenticatedFileBlob(path: string): Promise<Blob | null> {
+  const existing = fileBlobCache.get(path);
+  if (existing) return existing;
+
+  const request = apiFetch(path)
+    .then(async (response) => {
+      if (!response.ok) return null;
+      return await response.blob();
+    })
+    .catch(() => null);
+
+  fileBlobCache.set(path, request);
+  return request;
+}
