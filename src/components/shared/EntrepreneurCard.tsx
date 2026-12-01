@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { MapPin, Briefcase, CheckCircle, TrendingUp, GraduationCap, Building2 } from "lucide-react";
+import { MapPin, Briefcase, CheckCircle, TrendingUp, GraduationCap, Building2, Sparkles } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/Card";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -95,6 +95,8 @@ export function EntrepreneurCard({
         ? "/admin/members"
         : "/member/discover";
 
+  const effectiveMatch = matchPercentage ?? entrepreneur.matchPercentage;
+
   return (
     <Card className="flex flex-col h-full overflow-hidden group">
       <div
@@ -106,9 +108,9 @@ export function EntrepreneurCard({
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent opacity-80"></div>
         <div className="absolute top-0 inset-x-0 h-12 bg-[radial-gradient(ellipse_at_top,_rgba(255,255,255,0.4)_0%,_transparent_70%)] pointer-events-none"></div>
         
-        {matchPercentage && (
+        {effectiveMatch && (
           <div className={`absolute ${compact ? "top-2.5 right-2.5" : "top-4 right-4"}`}>
-            <Badge variant="success" className="bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]/60 text-[10px] px-2 py-0.5">{matchPercentage}% Match</Badge>
+            <Badge variant="success" className="bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]/60 text-[10px] px-2 py-0.5">{effectiveMatch}% Match</Badge>
           </div>
         )}
 
@@ -158,6 +160,12 @@ export function EntrepreneurCard({
       </div>
       
       <CardContent className={compact ? "p-3.5 pb-2.5 pt-2.5" : "p-5 sm:p-6 pb-4 sm:pb-5"}>
+        {entrepreneur.recommendationReason && (
+          <div className={`flex items-center gap-1.5 rounded-lg bg-orange-50/90 border border-orange-200/60 px-2.5 py-1 text-primary font-medium ${compact ? "mb-2 text-[11px]" : "mb-3 text-xs"}`}>
+            <Sparkles className="h-3 w-3 shrink-0 text-primary" />
+            <span className="truncate">{entrepreneur.recommendationReason}</span>
+          </div>
+        )}
         <div>
           <h4 className={`font-semibold text-[#817A73] tracking-[0.08em] uppercase ${compact ? "text-[10px] mb-1.5" : "text-[11px] mb-2.5"}`}>
             {isBusiness ? "Business Information" : isStudent ? "Education" : isProfessional ? "Professional Information" : "Information"}

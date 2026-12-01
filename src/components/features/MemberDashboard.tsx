@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {
   Briefcase,
@@ -16,18 +16,15 @@ import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { EntrepreneurCard } from "@/components/shared/EntrepreneurCard";
 import { ActivityTicker } from "@/components/shared/ActivityTicker";
-import { PeopleYouMayKnowSection } from "@/components/shared/PeopleYouMayKnowSection";
+import { RecommendationCarouselSection } from "@/components/shared/RecommendationCarouselSection";
 import { apiRequest } from "@/lib/api";
-import { mapPublicMemberToEntrepreneur } from "@/lib/member-mapper";
 import { cn } from "@/lib/utils";
 import type {
   ApiAnnouncement,
   ApiEvent,
   ApiJob,
   ApiPage,
-  ApiPublicMember,
 } from "@/types/api";
 
 interface DashboardEvent {
@@ -64,22 +61,24 @@ interface DashboardJob {
 
 export function MemberDashboard() {
   const { currentUser, applicationProfile } = useAppContext();
-  const [realMembers, setRealMembers] = useState<ApiPublicMember[]>([]);
+  const [peopleCount, setPeopleCount] = useState(0);
+  const [opportunitiesRecCount, setOpportunitiesRecCount] = useState(0);
   const [realEvents, setRealEvents] = useState<ApiEvent[]>([]);
   const [realAnnouncements, setRealAnnouncements] = useState<ApiAnnouncement[]>([]);
   const [realJobs, setRealJobs] = useState<ApiJob[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const handlePeopleCount = useCallback((count: number) => setPeopleCount(count), []);
+  const handleOpportunitiesCount = useCallback((count: number) => setOpportunitiesRecCount(count), []);
+
   useEffect(() => {
     let active = true;
     Promise.all([
-      apiRequest<ApiPage<ApiPublicMember>>("/api/members?page=1&limit=100").catch(() => null),
       apiRequest<ApiPage<ApiEvent>>("/api/events?page=1&limit=10").catch(() => null),
       apiRequest<ApiPage<ApiAnnouncement>>("/api/announcements?page=1&limit=10").catch(() => null),
       apiRequest<ApiPage<ApiJob>>("/api/jobs?page=1&limit=10").catch(() => null),
-    ]).then(([membersRes, eventsRes, announcementsRes, jobsRes]) => {
+    ]).then(([eventsRes, announcementsRes, jobsRes]) => {
       if (!active) return;
-      if (membersRes?.data) setRealMembers(membersRes.data);
       if (eventsRes?.data) setRealEvents(eventsRes.data);
       if (announcementsRes?.data) setRealAnnouncements(announcementsRes.data);
       if (jobsRes?.data) setRealJobs(jobsRes.data);
@@ -94,13 +93,6 @@ export function MemberDashboard() {
     applicationProfile?.full_name?.split(" ")[0] ||
     currentUser?.name?.split(" ")[0] ||
     "Member";
-
-  // Only real members from the current backend database, excluding current user
-  const allEntrepreneurs = useMemo(() => {
-    return realMembers
-      .filter((m) => m.member_id !== currentUser?.id)
-      .map(mapPublicMemberToEntrepreneur);
-  }, [realMembers, currentUser?.id]);
 
   // Real events formatted with the partner's date block layout
   const allEvents = useMemo(() => {
@@ -155,8 +147,7 @@ export function MemberDashboard() {
       }));
   }, [realJobs]);
 
-  const peopleCount = allEntrepreneurs.length;
-  const opportunitiesCount = allJobs.length + allEvents.length;
+  const opportunitiesCount = allJobs.length + allEvents.length + opportunitiesRecCount;
   const eventsCount = allEvents.length;
   const announcementsCount = allAnnouncements.length;
   const jobsCount = allJobs.length;
@@ -167,7 +158,7 @@ export function MemberDashboard() {
     newJobsCount: jobsCount,
     cityEvents: eventsCount,
     localMembers: peopleCount,
-    locationName: "Pune",
+    locationName: applicationProfile?.current_city || "Pune",
   };
 
   return (
@@ -189,42 +180,22 @@ export function MemberDashboard() {
         <ActivityTicker counts={tickerCounts} />
       )}
 
-      {/* 3. People You May Know (Compact 6-card Carousel) */}
-      <PeopleYouMayKnowSection
-        members={allEntrepreneurs}
-        loading={loading}
-        viewAllHref="/member/discover"
+      {/* 3. People You May Know (Progressive Horizontal Carousel) */}
+      <RecommendationCarouselSection
+        mode="social"
+        title="People You May Know"
+        viewAllHref="/member/discover?mode=social"
+        onCountLoaded={handlePeopleCount}
       />
 
-      {/* 4. Opportunities */}
-      {opportunitiesCount > 0 && (
-        <div className="mt-10">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2.5">
-              Opportunities
-              <span className="flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-orange-100 text-primary text-xs font-bold border border-orange-200">
-                {opportunitiesCount}
-              </span>
-            </h2>
-            <Link
-              href="/member/discover"
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              View All
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {allEntrepreneurs.slice(0, 6).map((opp, idx) => (
-              <EntrepreneurCard
-                key={`opp-${opp.id}`}
-                entrepreneur={opp}
-                matchPercentage={idx === 0 ? 89 : idx === 1 ? 94 : 97}
-                compact
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 4. Opportunities (Progressive Horizontal Carousel) */}
+      <RecommendationCarouselSection
+        mode="opportunities"
+        title="Opportunities"
+        viewAllHref="/member/discover?mode=opportunities"
+        showMatchPercentage
+        onCountLoaded={handleOpportunitiesCount}
+      />
 
       {/* 5. Upcoming Events */}
       <div className="mt-10">

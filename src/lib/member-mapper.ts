@@ -74,5 +74,7 @@ export function mapPublicMemberToEntrepreneur(member: ApiPublicMember): Entrepre
     verified: true,
     memberSince: new Date(member.joined_at || Date.now()).getFullYear().toString(),
     status: "Active",
+    recommendationReason: member.recommendation_reason || undefined,
+    matchPercentage: member.match_percentage,
   };
 }
