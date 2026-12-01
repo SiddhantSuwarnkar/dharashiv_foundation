@@ -79,7 +79,11 @@ test("HTTP resilience middlewares: X-Request-ID, idempotency replay, load sheddi
   let createCalls = 0;
   const app = express();
   app.use(requestContextMiddleware);
-  app.use(createLoadSheddingMiddleware({ maxInFlight: 10, isShuttingDown: () => draining }));
+  app.use(createLoadSheddingMiddleware({
+    maxInFlight: 10,
+    maxEventLoopLagMs: 5000,
+    isShuttingDown: () => draining,
+  }));
   app.use(express.json());
   app.use(createIdempotencyMiddleware());
 

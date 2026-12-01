@@ -168,17 +168,20 @@ async function fetchWithResilience(url, init = {}, {
 
 function createLoadSheddingMiddleware({
   maxInFlight = Number(process.env.MAX_IN_FLIGHT_REQUESTS || 250),
-  maxEventLoopLagMs = Number(process.env.MAX_EVENT_LOOP_LAG_MS || 250),
+  maxEventLoopLagMs = Number(process.env.MAX_EVENT_LOOP_LAG_MS || 500),
   isShuttingDown = () => false,
 } = {}) {
   let inFlight = 0;
   let currentLagMs = 0;
+  let consecutiveHighLag = 0;
   let lastTick = Date.now();
 
   const lagTimer = setInterval(() => {
     const now = Date.now();
     const expected = 500;
-    currentLagMs = Math.max(0, now - lastTick - expected);
+    const sampleLag = Math.max(0, now - lastTick - expected);
+    currentLagMs = Math.round(currentLagMs * 0.6 + sampleLag * 0.4);
+    consecutiveHighLag = currentLagMs > maxEventLoopLagMs ? consecutiveHighLag + 1 : 0;
     lastTick = now;
   }, 500);
   if (typeof lagTimer.unref === "function") {
@@ -198,12 +201,13 @@ function createLoadSheddingMiddleware({
       });
     }
 
-    if (inFlight >= maxInFlight || currentLagMs > maxEventLoopLagMs) {
+    if (inFlight >= maxInFlight || consecutiveHighLag >= 2) {
       res.set("Retry-After", "2");
       logger.warn("Load shedding active; rejecting request.", {
         inFlight,
         maxInFlight,
         currentLagMs,
+        consecutiveHighLag,
         path: req.path,
       });
       return res.status(503).json({
