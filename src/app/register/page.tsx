@@ -504,6 +504,12 @@ export default function RegisterPage() {
               Continue with Google
             </Button>
             
+            <p className="text-xs text-muted-foreground text-center max-w-md">
+              By creating or completing an account, you agree to our{" "}
+              <Link href="/terms" className="text-primary hover:underline font-medium">Terms of Service</Link>
+              {" "}and{" "}
+              <Link href="/privacy" className="text-primary hover:underline font-medium">Privacy Policy</Link>.
+            </p>
             <p className="text-sm text-muted-foreground">
               Already have an account? <Link href="/login" className="text-primary hover:underline font-medium">Log in</Link>
             </p>

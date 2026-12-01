@@ -42,6 +42,7 @@ export function RecommendationCarouselSection({
   const [hasMore, setHasMore] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -54,11 +55,50 @@ export function RecommendationCarouselSection({
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 12 || hasMore);
   }, [hasMore]);
 
+  const loadInitial = useCallback(
+    async (isActive: () => boolean) => {
+      seenIdsRef.current = new Set();
+      const params = new URLSearchParams({
+        mode,
+        limit: String(INITIAL_BATCH_LIMIT),
+      });
+      try {
+        const res = await apiRequest<ApiRecommendationPage<ApiPublicMember>>(
+          `/api/members/recommendations?${params}`
+        );
+        if (!isActive()) return;
+        const mapped: Entrepreneur[] = [];
+        for (const member of res.data || []) {
+          if (seenIdsRef.current.has(member.member_id)) continue;
+          seenIdsRef.current.add(member.member_id);
+          mapped.push(mapPublicMemberToEntrepreneur(member));
+        }
+        setFetchError(false);
+        setItems(mapped);
+        setNextCursor(res.nextCursor ?? null);
+        setHasMore(Boolean(res.hasMore && res.nextCursor));
+        const total = res.meta?.totalCandidates ?? mapped.length;
+        setTotalCount(total);
+        onCountLoaded?.(total);
+      } catch {
+        if (isActive()) {
+          setItems([]);
+          setHasMore(false);
+          setNextCursor(null);
+          setTotalCount(0);
+          setFetchError(true);
+          onCountLoaded?.(0);
+        }
+      } finally {
+        if (isActive()) setLoading(false);
+      }
+    },
+    [mode, onCountLoaded]
+  );
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
     seenIdsRef.current = new Set();
-
     const params = new URLSearchParams({
       mode,
       limit: String(INITIAL_BATCH_LIMIT),
@@ -73,6 +113,7 @@ export function RecommendationCarouselSection({
           seenIdsRef.current.add(member.member_id);
           mapped.push(mapPublicMemberToEntrepreneur(member));
         }
+        setFetchError(false);
         setItems(mapped);
         setNextCursor(res.nextCursor ?? null);
         setHasMore(Boolean(res.hasMore && res.nextCursor));
@@ -86,6 +127,7 @@ export function RecommendationCarouselSection({
           setHasMore(false);
           setNextCursor(null);
           setTotalCount(0);
+          setFetchError(true);
           onCountLoaded?.(0);
         }
       })
@@ -97,6 +139,12 @@ export function RecommendationCarouselSection({
       active = false;
     };
   }, [mode, onCountLoaded]);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setFetchError(false);
+    void loadInitial(() => true);
+  };
 
   const loadMore = useCallback(async () => {
     if (!hasMore || !nextCursor || fetchingMoreRef.current) return;
@@ -267,6 +315,17 @@ export function RecommendationCarouselSection({
             }`}
           >
             <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+      ) : fetchError ? (
+        <div className="text-center py-8 border border-dashed border-orange-200/80 rounded-2xl bg-card space-y-3">
+          <p className="text-muted-foreground text-sm">Recommendations are temporarily unavailable.</p>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="inline-flex items-center rounded-full border border-primary/40 px-4 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-white transition-colors cursor-pointer"
+          >
+            Retry
           </button>
         </div>
       ) : (

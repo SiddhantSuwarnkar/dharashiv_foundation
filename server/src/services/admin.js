@@ -78,6 +78,14 @@ async function getMemberDetails(pool, memberId) {
   return { ...rows[0], profile: await getProfile(pool, id) };
 }
 
+async function recordAuditLog(executor, actorUserId, action, targetType, targetId = null, metadata = {}) {
+  await executor.query(
+    `INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata)
+     VALUES ($1, $2, $3, $4, $5::jsonb)`,
+    [actorUserId || null, action, targetType, targetId ? String(targetId) : null, JSON.stringify(metadata || {})]
+  );
+}
+
 async function updateMemberStatus(pool, memberId, status, requesterId) {
   if (!accountStatuses.has(status)) throw new HttpError(400, "invalid_status", "Select a valid account status.");
   const id = uuid(memberId, "memberId");
@@ -102,6 +110,10 @@ async function updateMemberStatus(pool, memberId, status, requesterId) {
       "UPDATE users SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING id,role,status",
       [status, id]
     );
+    await recordAuditLog(client, requesterId, "MEMBER_STATUS_CHANGED", "USER", id, {
+      previousStatus: rows[0].status,
+      newStatus: status,
+    });
     await client.query("COMMIT");
     return updated[0];
   } catch (error) {

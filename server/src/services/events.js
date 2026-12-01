@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const { HttpError } = require("../lib/errors");
 const { pagination, paginated, queryFilter, queryText, requiredText, optionalText, sortOrder, uuid } = require("../lib/validation");
-const { notifyUser } = require("./notifications");
+const { notifyActiveAdmins, notifyUser } = require("./notifications");
 
 const eventStatuses = new Set(["DRAFT", "UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"]);
 const registrationStatuses = new Set(["REGISTERED", "ATTENDED", "CANCELLED"]);
@@ -337,12 +337,7 @@ async function registerForEvent(pool, user, eventId, input = {}) {
       );
     }
     await notifyUser(client, user.localUserId, "Event registration confirmed", `You registered for ${event.title}.`, "EVENT_REGISTRATION", "EVENT", event.id);
-    const { rows: admins } = await client.query(
-      "SELECT id FROM users WHERE role='SYSTEM_ADMIN' AND status='ACTIVE'"
-    );
-    for (const admin of admins) {
-      await notifyUser(client, admin.id, "New event registration", "A member registered for an event.", "EVENT_REGISTRATION", "EVENT", event.id);
-    }
+    await notifyActiveAdmins(client, "New event registration", "A member registered for an event.", "EVENT_REGISTRATION", "EVENT", event.id);
     await client.query("COMMIT");
     return { ...rows[0], payment, payment_simulated: Boolean(payment) };
   } catch (error) {

@@ -1,3 +1,5 @@
+const { logger } = require("./logger");
+
 class HttpError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -13,9 +15,18 @@ function assert(condition, status, code, message) {
 function handleError(error, req, res, next) {
   if (res.headersSent) return next(error);
   if (error instanceof HttpError) {
-    console.warn(`[API ${error.status}] ${req.method} ${req.originalUrl || req.url}:`, error.code, "-", error.message, "Body:", req.body);
+    logger.warn("Handled API client error", {
+      statusCode: error.status,
+      method: req.method,
+      path: req.path,
+      code: error.code,
+    });
     return res.status(error.status).json({
-      error: { code: error.code, message: error.message },
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(req.requestId ? { requestId: req.requestId } : {}),
+      },
     });
   }
   if (error?.name === "MulterError") {
@@ -24,27 +35,40 @@ function handleError(error, req, res, next) {
       error: {
         code: tooLarge ? "file_too_large" : "invalid_upload",
         message: tooLarge ? "The uploaded file exceeds the allowed size." : "The uploaded file is invalid.",
+        ...(req.requestId ? { requestId: req.requestId } : {}),
       },
     });
   }
   if (error?.type === "entity.too.large") {
     return res.status(413).json({
-      error: { code: "request_too_large", message: "The request body is too large." },
+      error: {
+        code: "request_too_large",
+        message: "The request body is too large.",
+        ...(req.requestId ? { requestId: req.requestId } : {}),
+      },
     });
   }
   if (error?.type === "entity.parse.failed") {
     return res.status(400).json({
-      error: { code: "invalid_json", message: "The request body must be valid JSON." },
+      error: {
+        code: "invalid_json",
+        message: "The request body must be valid JSON.",
+        ...(req.requestId ? { requestId: req.requestId } : {}),
+      },
     });
   }
-  console.error("Unhandled API request failure.", {
+  logger.error("Unhandled API request failure.", {
     method: req.method,
     path: req.path,
     code: error?.code || "unknown",
     name: error?.name || "Error",
   });
   return res.status(500).json({
-    error: { code: "internal_error", message: "An unexpected error occurred." },
+    error: {
+      code: "internal_error",
+      message: "An unexpected error occurred.",
+      ...(req.requestId ? { requestId: req.requestId } : {}),
+    },
   });
 }
 

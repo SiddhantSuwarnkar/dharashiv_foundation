@@ -1,5 +1,6 @@
 const {
   deleteProfileImage,
+  exportMyProfileData,
   getAuthorizedFile,
   getProfile,
   listBusinessCategories,
@@ -12,6 +13,15 @@ const {
 async function me(req, res) {
   const profile = await getProfile(req.app.locals.databasePool, req.user.localUserId);
   return res.json({ data: profile });
+}
+
+async function exportMe(req, res) {
+  const snapshot = await exportMyProfileData(req.app.locals.databasePool, req.user.localUserId);
+  res.set({
+    "Content-Disposition": `attachment; filename="dharashiv-profile-export.json"`,
+    "Cache-Control": "private, no-store",
+  });
+  return res.json({ data: snapshot });
 }
 
 async function updateMe(req, res) {
@@ -57,6 +67,7 @@ async function getFile(req, res) {
 
 module.exports = {
   businessCategories,
+  exportMe,
   getFile,
   me,
   removeProfileImage,

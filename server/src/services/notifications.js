@@ -21,6 +21,15 @@ async function notifyActiveMembers(client, title, body, type, entityType, entity
   );
 }
 
+async function notifyActiveAdmins(client, title, body, type, entityType, entityId) {
+  await client.query(
+    `INSERT INTO notifications (user_id, title, body, notification_type, entity_type, entity_id)
+     SELECT id, $1, $2, $3, $4, $5 FROM users
+      WHERE role = 'SYSTEM_ADMIN' AND status = 'ACTIVE'`,
+    [title, body, type, entityType, entityId]
+  );
+}
+
 async function listNotifications(pool, userId, query) {
   const { page, limit, offset } = pagination(query);
   const search = queryText(query, "search");
@@ -79,4 +88,4 @@ async function markAllNotificationsRead(pool, userId) {
   return { updated: result.rowCount };
 }
 
-module.exports = { listNotifications, markAllNotificationsRead, markNotificationRead, notifyActiveMembers, notifyUser };
+module.exports = { listNotifications, markAllNotificationsRead, markNotificationRead, notifyActiveAdmins, notifyActiveMembers, notifyUser };

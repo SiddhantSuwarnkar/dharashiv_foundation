@@ -1,8 +1,11 @@
+const compression = require("compression");
 const cors = require("cors");
 const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const { testDatabaseConnection } = require("./config/db");
+const { pool, testDatabaseConnection } = require("./config/db");
+const { logger } = require("./lib/logger");
+const { createLoadSheddingMiddleware } = require("./lib/resilience");
 const authRoutes = require("./routes/auth");
 const profileRoutes = require("./routes/profile");
 const fileRoutes = require("./routes/files");
@@ -13,13 +16,22 @@ const notificationRoutes = require("./routes/notifications");
 const adminRoutes = require("./routes/admin");
 const connectionRoutes = require("./routes/connections");
 const memberRoutes = require("./routes/members");
-const { pool } = require("./config/db");
 const { authenticateUser, requireActiveAccount } = require("./middleware/auth");
 const handleError = require("./middleware/error-handler");
+const { createIdempotencyMiddleware } = require("./middleware/idempotency");
+const requestContextMiddleware = require("./middleware/request-context");
 
 const app = express();
-app.set("trust proxy", 1);
+const trustProxyRaw = process.env.TRUST_PROXY;
+const trustProxyHops = trustProxyRaw === undefined ? 1 : Number(trustProxyRaw);
+if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 10) {
+  throw new Error("TRUST_PROXY must be an integer between 0 and 10.");
+}
+app.set("trust proxy", trustProxyHops);
 app.locals.databasePool = pool;
+
+let isShuttingDown = false;
+
 const port = Number(process.env.PORT || 5000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be a valid TCP port.");
@@ -34,9 +46,12 @@ if (allowedOrigins.size === 0) {
   throw new Error("Configure CORS_ORIGINS with the trusted frontend origin(s).");
 }
 
+app.use(requestContextMiddleware);
+app.use(compression({ threshold: 1024 }));
+app.use(createLoadSheddingMiddleware({ isShuttingDown: () => isShuttingDown }));
 app.use(helmet({
   strictTransportSecurity: process.env.NODE_ENV === "production"
-    ? { maxAge: 31536000 }
+    ? { maxAge: 31536000, includeSubDomains: true }
     : false,
 }));
 app.use(cors({
@@ -44,7 +59,8 @@ app.use(cors({
     callback(null, !origin || allowedOrigins.has(origin));
   },
   methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Authorization", "Content-Type"],
+  allowedHeaders: ["Authorization", "Content-Type", "X-Request-ID", "traceparent", "Idempotency-Key"],
+  exposedHeaders: ["X-Request-ID", "Idempotency-Replayed"],
   maxAge: 86400,
 }));
 app.use(express.json({ limit: "1mb" }));
@@ -77,9 +93,30 @@ function configuredLimit(name, fallback) {
 const apiRateLimit = createRateLimiter(configuredLimit("API_RATE_LIMIT", 300), 15 * 60 * 1000);
 const authRateLimit = createRateLimiter(configuredLimit("AUTH_RATE_LIMIT", 60), 15 * 60 * 1000);
 const mutationRateLimit = createRateLimiter(configuredLimit("MUTATION_RATE_LIMIT", 120), 15 * 60 * 1000);
+const idempotency = createIdempotencyMiddleware();
+
+app.get("/api/live", (_req, res) => {
+  res.json({ status: "live", uptimeSeconds: Math.floor(process.uptime()) });
+});
+
+app.get("/api/ready", async (_req, res) => {
+  if (isShuttingDown) {
+    return res.status(503).json({ status: "draining", database: "closing" });
+  }
+  try {
+    await testDatabaseConnection();
+    return res.json({ status: "ready", database: "connected" });
+  } catch (error) {
+    logger.warn("Readiness probe failed.", { code: error?.code || "unknown" });
+    return res.status(503).json({ status: "unavailable", database: "disconnected" });
+  }
+});
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", message: "Backend is running" });
+  if (isShuttingDown) {
+    return res.status(503).json({ status: "draining", message: "Backend is shutting down" });
+  }
+  return res.json({ status: "ok", message: "Backend is running" });
 });
 
 app.use("/api", apiRateLimit, (_req, res, next) => {
@@ -92,8 +129,8 @@ app.use("/api", (req, res, next) => {
   }
   return next();
 });
-app.use("/api/auth", authRateLimit, authRoutes);
-app.use("/api", authenticateUser, requireActiveAccount);
+app.use("/api/auth", authRateLimit, idempotency, authRoutes);
+app.use("/api", authenticateUser, requireActiveAccount, idempotency);
 app.use("/api/profile", profileRoutes);
 app.use("/api/files", fileRoutes);
 app.use("/api/jobs", jobRoutes);
@@ -114,15 +151,19 @@ async function start() {
   try {
     await testDatabaseConnection();
   } catch (error) {
-    console.error("PostgreSQL startup check failed.", { code: error.code || "unknown" });
+    logger.error("PostgreSQL startup check failed.", { code: error.code || "unknown" });
     try { await pool.end(); }
     catch (poolError) {
-      console.error("PostgreSQL pool shutdown failed after startup error.", { code: poolError.code || "unknown" });
+      logger.error("PostgreSQL pool shutdown failed after startup error.", { code: poolError.code || "unknown" });
     }
     throw new Error("Backend startup aborted because PostgreSQL is unavailable.");
   }
 
   const server = app.listen(port);
+  server.requestTimeout = 30000;
+  server.headersTimeout = 10000;
+  server.keepAliveTimeout = 5000;
+
   try {
     await new Promise((resolve, reject) => {
       server.once("listening", resolve);
@@ -131,26 +172,37 @@ async function start() {
   } catch (error) {
     try { await pool.end(); }
     catch (poolError) {
-      console.error("PostgreSQL pool shutdown failed after HTTP startup error.", { code: poolError.code || "unknown" });
+      logger.error("PostgreSQL pool shutdown failed after HTTP startup error.", { code: poolError.code || "unknown" });
     }
     throw error;
   }
-  console.log(`Backend listening on port ${port}`);
+  logger.info("Backend listening cleanly.", { port });
 
-  let stopping = false;
   const shutdown = (signal) => {
-    if (stopping) return;
-    stopping = true;
-    console.log(`Received ${signal}; shutting down gracefully.`);
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.info("Received shutdown signal; draining HTTP traffic cleanly.", { signal });
+
+    const forceTimer = setTimeout(() => {
+      logger.error("Graceful shutdown timeout exceeded; closing remaining connections.");
+      if (typeof server.closeAllConnections === "function") {
+        server.closeAllConnections();
+      }
+      process.exitCode = 1;
+    }, 10000);
+    if (typeof forceTimer.unref === "function") forceTimer.unref();
+
     server.close(async (error) => {
+      clearTimeout(forceTimer);
       if (error) {
-        console.error("HTTP server shutdown failed.", { code: error.code || "unknown" });
+        logger.error("HTTP server shutdown failed.", { code: error.code || "unknown" });
         process.exitCode = 1;
       }
       try {
         await pool.end();
+        logger.info("PostgreSQL pool closed cleanly.");
       } catch (poolError) {
-        console.error("PostgreSQL pool shutdown failed.", { code: poolError.code || "unknown" });
+        logger.error("PostgreSQL pool shutdown failed.", { code: poolError.code || "unknown" });
         process.exitCode = 1;
       }
     });
@@ -163,7 +215,7 @@ async function start() {
 
 if (require.main === module) {
   start().catch((error) => {
-    console.error("Backend startup failed.", { code: error.code || "unknown" });
+    logger.error("Backend startup failed.", { code: error.code || "unknown" });
     process.exitCode = 1;
   });
 }

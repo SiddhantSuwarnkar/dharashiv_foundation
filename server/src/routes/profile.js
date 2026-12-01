@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   businessCategories,
+  exportMe,
   me,
   removeProfileImage,
   removeProfileResume,
@@ -13,6 +14,7 @@ const { receiveUpload } = require("../middleware/upload");
 const router = express.Router();
 
 router.get("/me", me);
+router.get("/me/export", exportMe);
 router.patch("/me", updateMe);
 router.get("/business-categories", businessCategories);
 router.post("/me/profile-image", receiveUpload.single("file"), uploadProfileImage);

@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const { HttpError } = require("../lib/errors");
 const { optionalText, pagination, paginated, queryFilter, queryText, requiredText, sortOrder, uuid } = require("../lib/validation");
-const { notifyUser } = require("./notifications");
+const { notifyActiveAdmins, notifyUser } = require("./notifications");
 const { removeStoredFile, writeUpload } = require("../storage/files");
 
 const jobStatuses = new Set(["PENDING", "OPEN", "CLOSED", "REJECTED", "EXPIRED"]);
@@ -309,12 +309,7 @@ async function applyForJob(pool, user, jobId, input, resumeFile) {
        VALUES ($1,NULL,'APPLIED',$2,NOW())`,
       [applicationId, user.localUserId]
     );
-    const { rows: admins } = await client.query(
-      "SELECT id FROM users WHERE role = 'SYSTEM_ADMIN' AND status = 'ACTIVE'"
-    );
-    for (const admin of admins) {
-      await notifyUser(client, admin.id, "New job application", `${fullName} applied for a job.`, "JOB_APPLICATION", "JOB_APPLICATION", applicationId);
-    }
+    await notifyActiveAdmins(client, "New job application", `${fullName} applied for a job.`, "JOB_APPLICATION", "JOB_APPLICATION", applicationId);
     await client.query("COMMIT");
     return rows[0];
   } catch (error) {

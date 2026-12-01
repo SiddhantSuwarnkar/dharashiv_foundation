@@ -61,6 +61,8 @@ function validateProfile(input, email) {
     callingMobile: requiredText(input.callingMobile, "Calling mobile", 20),
     businessCategory: optionalText(input.businessCategory, "Business category", 150),
     businessType: optionalText(input.businessType, "Business type", 150),
+    termsAccepted: input.termsAccepted === true,
+    consentVersion: optionalText(input.consentVersion, "Consent version", 32) || (input.termsAccepted === true ? "2026-12" : null),
   };
 
   if (!registrationCategories.has(profile.registrationCategory)) {
@@ -170,13 +172,14 @@ async function completeRegistration({ pool, user, input }) {
         `INSERT INTO profiles (
            id, registration_category, full_name, village, taluka, district,
            current_city, date_of_birth, gender, whatsapp_mobile, calling_mobile,
-           email, profile_completion_percent
+           email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15)
          RETURNING id, registration_category, full_name, village, taluka, district,
                    current_city, TO_CHAR(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
                    gender, whatsapp_mobile, calling_mobile,
-                   email, profile_completion_percent, created_at, updated_at`,
+                   email, profile_completion_percent, terms_accepted_at, privacy_accepted_at, consent_version,
+                   created_at, updated_at`,
         [
           applicationUser.id,
           profile.registrationCategory,
@@ -191,6 +194,8 @@ async function completeRegistration({ pool, user, input }) {
           profile.callingMobile,
           user.email,
           initialCompletion,
+          profile.termsAccepted ? new Date().toISOString() : null,
+          profile.consentVersion,
         ]
       );
       savedProfile = rows[0];

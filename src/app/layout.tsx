@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
+import { NetworkStatusBanner } from "@/components/shared/NetworkStatusBanner";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -9,9 +10,31 @@ const jakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700"],
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://dharashiv-foundation-chi.vercel.app";
+
 export const metadata: Metadata = {
-  title: "Dharashiv Foundation — Entrepreneur Network",
-  description: "Connect. Collaborate. Grow.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Dharashiv Foundation — Entrepreneur Network",
+    template: "%s | Dharashiv Foundation",
+  },
+  description:
+    "Dharashiv Foundation brings together students, professionals, entrepreneurs, businesses, and people from Dharashiv to build meaningful connections and opportunities.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: "/",
+    siteName: "Dharashiv Foundation",
+    title: "Dharashiv Foundation — Entrepreneur Network",
+    description: "One community. One connection to Dharashiv. Endless possibilities.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
@@ -22,6 +45,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${jakarta.variable} h-full antialiased`}>
       <body suppressHydrationWarning className="min-h-full flex flex-col text-foreground">
+        <NetworkStatusBanner />
         <AppProvider>{children}</AppProvider>
       </body>
     </html>

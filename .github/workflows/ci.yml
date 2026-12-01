@@ -1,0 +1,59 @@
+name: CI Quality & Security Gates
+
+on:
+  pull_request:
+    branches: [main, master, "feature/**"]
+  push:
+    branches: [main, master, "feature/**"]
+
+jobs:
+  frontend:
+    name: Frontend Lint, Typecheck, Build & Audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+      - name: Install dependencies deterministically
+        run: npm ci
+      - name: Run dependency vulnerability scan (High/Critical)
+        run: npm audit --audit-level=high
+      - name: Run ESLint
+        continue-on-error: true
+        run: npm run lint
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+      - name: Run production Next.js build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: example-publishable-key
+          NEXT_PUBLIC_API_URL: https://api.example.com
+        run: npm run build
+
+  backend:
+    name: Backend Tests & Security Audit
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: "../.nvmrc"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install backend dependencies deterministically
+        run: npm ci
+      - name: Run dependency vulnerability scan (High/Critical)
+        run: npm audit --audit-level=high
+      - name: Run backend test suite
+        env:
+          NODE_ENV: test
+          PORT: "5000"
+          CORS_ORIGINS: http://localhost:3000
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: example-publishable-key
+        run: npm test -- --test-concurrency=1

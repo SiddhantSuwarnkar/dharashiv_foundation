@@ -36,14 +36,18 @@ export function Footer() {
               </ul>
             </div>
             <div>
-              <h3 className="font-bold mb-6 text-foreground">Connect</h3>
-              <p className="text-muted-foreground font-medium">Official contact and social links will be published when available.</p>
+              <h3 className="font-bold mb-6 text-foreground">Legal</h3>
+              <ul className="space-y-4 text-muted-foreground font-medium">
+                <li><Link href="/terms" className="hover:text-primary transition-colors">Terms of Service</Link></li>
+                <li><Link href="/privacy" className="hover:text-primary transition-colors">Privacy Policy</Link></li>
+              </ul>
             </div>
           </div>
         </div>
         
         <div className="pt-8 border-t border-border flex flex-col md:flex-row items-center justify-between gap-4 text-sm font-medium text-muted-foreground">
           <p>© {new Date().getFullYear()} Dharashiv Foundation. All rights reserved.</p>
+          <p className="text-xs">Essential session cookies only.</p>
         </div>
       </div>
     </footer>

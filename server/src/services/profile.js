@@ -563,10 +563,55 @@ async function getAuthorizedFile(databasePool, user, fileId) {
   return { ...file, content };
 }
 
+async function exportMyProfileData(pool, userId) {
+  const id = uuid(userId, "userId");
+  const profile = await getProfile(pool, id);
+  const [applications, registrations, connections] = await Promise.all([
+    pool.query(
+      `SELECT ja.id, ja.job_id, j.title AS job_title, ja.status, ja.created_at, ja.updated_at
+         FROM job_applications ja
+         JOIN jobs j ON j.id = ja.job_id
+        WHERE ja.applicant_id = $1
+        ORDER BY ja.created_at DESC`,
+      [id]
+    ),
+    pool.query(
+      `SELECT er.id, er.event_id, e.title AS event_title, er.status, er.payment_status, er.created_at
+         FROM event_registrations er
+         JOIN events e ON e.id = er.event_id
+        WHERE er.user_id = $1
+        ORDER BY er.created_at DESC`,
+      [id]
+    ),
+    pool.query(
+      `SELECT id, requester_id, recipient_id, status, created_at, responded_at
+         FROM connections
+        WHERE requester_id = $1 OR recipient_id = $1
+        ORDER BY created_at DESC`,
+      [id]
+    ),
+  ]);
+
+  await pool.query(
+    `INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata)
+     VALUES ($1, 'MEMBER_DATA_EXPORT', 'USER', $2, $3::jsonb)`,
+    [id, id, JSON.stringify({ exportedAt: new Date().toISOString() })]
+  );
+
+  return {
+    exported_at: new Date().toISOString(),
+    profile,
+    job_applications: applications.rows,
+    event_registrations: registrations.rows,
+    connections: connections.rows,
+  };
+}
+
 module.exports = {
   computeProfileCompletion,
   deleteProfileImage,
   deleteProfileResume,
+  exportMyProfileData,
   getAuthorizedFile,
   getProfile,
   listBusinessCategories,
