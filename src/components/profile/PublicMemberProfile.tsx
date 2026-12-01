@@ -43,13 +43,13 @@ export function PublicMemberProfile({ memberId }: { memberId: string }) {
     if (!fileId) return () => { active = false; };
     apiFetch(`/api/files/${encodeURIComponent(fileId)}`)
       .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load this profile photo.");
+        if (!response.ok) return;
         objectUrl = URL.createObjectURL(await response.blob());
         if (active) setImageUrl(objectUrl);
         else URL.revokeObjectURL(objectUrl);
       })
-      .catch((imageError: unknown) => {
-        if (active) setError(imageError instanceof Error ? imageError.message : "Unable to load this profile photo.");
+      .catch(() => {
+        // Fall back to initials avatar if the profile photo is unavailable.
       });
     return () => {
       active = false;

@@ -1,8 +1,11 @@
+"use client";
+
 import React from "react";
 import {
   calculateProfileCompletion,
   type ProfileCompletionInput,
 } from "@/lib/utils";
+import { useResolvedFileSrc } from "@/lib/useResolvedFileSrc";
 
 interface ProfileCompletionAvatarProps {
   profile: ProfileCompletionInput | null | undefined;
@@ -20,6 +23,7 @@ export function ProfileCompletionAvatar({
   ringColorClass = "text-primary"
 }: ProfileCompletionAvatarProps) {
   const completion = calculateProfileCompletion(profile);
+  const { resolvedSrc, markFailed } = useResolvedFileSrc(profile?.profileImage);
   
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;
@@ -60,11 +64,12 @@ export function ProfileCompletionAvatar({
           height: innerSize 
         }}
       >
-        {profile?.profileImage ? (
+        {resolvedSrc ? (
           <img 
-            src={profile.profileImage} 
+            src={resolvedSrc} 
             alt={profile?.name || "Profile"} 
             className="w-full h-full object-cover" 
+            onError={markFailed}
           />
         ) : (
           <span className="font-bold text-muted-foreground" style={{ fontSize: innerSize * 0.4 }}>

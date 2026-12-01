@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EntrepreneurCard } from "@/components/shared/EntrepreneurCard";
 import { ActivityTicker } from "@/components/shared/ActivityTicker";
+import { MemberCardGridSkeleton } from "@/components/shared/MemberCardGridSkeleton";
 import { apiRequest } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type {
@@ -241,16 +242,22 @@ export function MemberDashboard() {
       </div>
 
       {/* 2. Activity Ticker Bar */}
-      <ActivityTicker counts={tickerCounts} />
+      {loading ? (
+        <div className="w-full h-12 rounded-xl bg-muted/60 animate-pulse my-6" />
+      ) : (
+        <ActivityTicker counts={tickerCounts} />
+      )}
 
       {/* 3. People You May Know */}
       <div className="mt-8">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
             People You May Know
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
-              {peopleCount}
-            </span>
+            {!loading && (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+                {peopleCount}
+              </span>
+            )}
           </h2>
           <Link
             href="/member/discover"
@@ -259,7 +266,9 @@ export function MemberDashboard() {
             View All
           </Link>
         </div>
-        {allEntrepreneurs.length > 0 ? (
+        {loading ? (
+          <MemberCardGridSkeleton />
+        ) : allEntrepreneurs.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {allEntrepreneurs.map((person) => (
               <EntrepreneurCard key={person.id} entrepreneur={person} />
@@ -306,9 +315,11 @@ export function MemberDashboard() {
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight flex items-center gap-3">
             Upcoming Events
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
-              {eventsCount}
-            </span>
+            {!loading && (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-100 text-primary text-sm font-bold border border-orange-200">
+                {eventsCount}
+              </span>
+            )}
           </h2>
           <Link
             href="/member/events"
@@ -317,7 +328,21 @@ export function MemberDashboard() {
             View All
           </Link>
         </div>
-        {allEvents.length > 0 ? (
+        {loading ? (
+          <div role="status" className="grid grid-cols-1 gap-4">
+            {[1, 2].map((item) => (
+              <div key={item} className="h-32 rounded-2xl border border-border/60 bg-card p-6 animate-pulse flex gap-6">
+                <div className="w-20 h-full rounded-xl bg-muted hidden md:block" />
+                <div className="flex-1 space-y-3">
+                  <div className="h-4 w-24 rounded bg-muted" />
+                  <div className="h-5 w-1/2 rounded bg-muted" />
+                  <div className="h-3 w-3/4 rounded bg-muted" />
+                </div>
+              </div>
+            ))}
+            <span className="sr-only">Loading upcoming events...</span>
+          </div>
+        ) : allEvents.length > 0 ? (
           <div className="grid grid-cols-1 gap-4">
             {allEvents.map((e) => (
               <Card key={e.id} variant="beige" className="overflow-hidden">

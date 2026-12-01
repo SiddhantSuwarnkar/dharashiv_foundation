@@ -96,10 +96,15 @@ export function ProfileEditor({ profileHref }: { profileHref: string }) {
         setProfile(profileResult.data);
         setCategories(categoryResult.data);
         if (profileResult.data.profile_image_file_id) {
-          const response = await apiFetch(`/api/files/${profileResult.data.profile_image_file_id}`);
-          if (!response.ok) throw new Error("Unable to load your profile image.");
-          objectUrl = URL.createObjectURL(await response.blob());
-          if (active) setImageUrl(objectUrl);
+          try {
+            const response = await apiFetch(`/api/files/${profileResult.data.profile_image_file_id}`);
+            if (response.ok) {
+              objectUrl = URL.createObjectURL(await response.blob());
+              if (active) setImageUrl(objectUrl);
+            }
+          } catch {
+            // Ignore missing/unreachable profile image so user can still edit their profile.
+          }
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Unable to load your profile.");

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { EntrepreneurCard } from "@/components/shared/EntrepreneurCard";
+import { MemberCardGridSkeleton } from "@/components/shared/MemberCardGridSkeleton";
 import { apiRequest } from "@/lib/api";
 import type { ApiPage, ApiPublicMember } from "@/types/api";
 import type { Entrepreneur, Role } from "@/types";
@@ -395,17 +396,17 @@ export function MemberDiscoveryPanel() {
       )}
 
       {/* Results Count */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-muted-foreground">
-          {filteredEntrepreneurs.length} Entrepreneurs Found
-        </p>
-      </div>
+      {!loading && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-muted-foreground">
+            {filteredEntrepreneurs.length} Entrepreneurs Found
+          </p>
+        </div>
+      )}
 
       {/* Grid of Entrepreneur Cards or Empty State */}
       {loading ? (
-        <div className="py-20 text-center">
-          <p className="text-sm text-muted-foreground">Loading members...</p>
-        </div>
+        <MemberCardGridSkeleton className="grid-cols-1 md:grid-cols-2 xl:grid-cols-3" />
       ) : filteredEntrepreneurs.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredEntrepreneurs.map((person) => (

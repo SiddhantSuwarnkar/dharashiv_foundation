@@ -156,7 +156,15 @@ async function removeStoredFile(storagePath) {
 
 async function readStoredFile(storagePath) {
   const resolved = safeStoragePath(storagePath);
-  const stat = await fs.lstat(resolved);
+  let stat;
+  try {
+    stat = await fs.lstat(resolved);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new HttpError(404, "file_not_found", "File not found.");
+    }
+    throw error;
+  }
   if (!stat.isFile() || stat.isSymbolicLink()) {
     throw new HttpError(404, "file_not_found", "File not found.");
   }
