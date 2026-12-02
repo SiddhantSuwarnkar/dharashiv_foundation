@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { MemberConnectionsPanel } from "@/components/features/MemberConnectionsPanel";
 
 export default function MemberNetworkPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace("/member");
-  }, [router]);
-  return null;
+  return <MemberConnectionsPanel />;
 }

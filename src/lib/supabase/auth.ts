@@ -30,15 +30,13 @@ export interface ApplicationProfile {
 }
 
 export interface BackendAuthUser {
-  id: string;
-  supabaseUserId: string;
+  id: string | null;
   email: string | null;
   userId: string | null;
   role: ApplicationRole | null;
   status: ApplicationStatus | null;
   applicationUser: {
     id: string;
-    supabase_uid: string;
     role: ApplicationRole;
     status: ApplicationStatus;
   } | null;
@@ -48,7 +46,6 @@ export interface BackendAuthUser {
 
 export interface RegistrationCompletion {
   userId: string;
-  supabaseUserId: string;
   role: ApplicationRole;
   status: ApplicationStatus;
   profile: Record<string, unknown>;
@@ -120,7 +117,7 @@ async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser
     throw new Error(message);
   }
 
-  if (!isObject(result) || typeof result.id !== "string") {
+  if (!isObject(result) || (typeof result.id !== "string" && result.id !== null)) {
     throw new Error("The backend returned an invalid authentication response.");
   }
 
@@ -151,7 +148,6 @@ async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser
     if (
       !isObject(applicationUser) ||
       typeof applicationUser.id !== "string" ||
-      typeof applicationUser.supabase_uid !== "string" ||
       (applicationUser.role !== "SYSTEM_ADMIN" &&
         applicationUser.role !== "GENERAL_MEMBER") ||
       !isApplicationStatus(applicationUser.status)
@@ -161,7 +157,6 @@ async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser
 
     parsedApplicationUser = {
       id: applicationUser.id,
-      supabase_uid: applicationUser.supabase_uid,
       role: applicationUser.role,
       status: applicationUser.status,
     };
@@ -221,12 +216,7 @@ async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser
   }
 
   if (
-    typeof result.supabaseUserId !== "string" ||
-    result.supabaseUserId !== result.id
-  ) {
-    throw new Error("The backend returned inconsistent Supabase user information.");
-  }
-  if (
+    result.id !== (parsedApplicationUser?.id ?? null) ||
     result.userId !== (parsedApplicationUser?.id ?? null) ||
     result.role !== (parsedApplicationUser?.role ?? null) ||
     result.status !== (parsedApplicationUser?.status ?? null)
@@ -236,7 +226,6 @@ async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser
 
   return {
     id: result.id,
-    supabaseUserId: result.supabaseUserId,
     email: result.email,
     userId: result.userId,
     role: result.role,
@@ -298,7 +287,6 @@ export async function completeBackendRegistration(
   if (
     !isObject(result) ||
     typeof result.userId !== "string" ||
-    typeof result.supabaseUserId !== "string" ||
     (result.role !== "SYSTEM_ADMIN" && result.role !== "GENERAL_MEMBER") ||
     !isApplicationStatus(result.status) ||
     !isObject(result.profile)
@@ -308,7 +296,6 @@ export async function completeBackendRegistration(
 
   return {
     userId: result.userId,
-    supabaseUserId: result.supabaseUserId,
     role: result.role,
     status: result.status,
     profile: result.profile,

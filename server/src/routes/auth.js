@@ -39,8 +39,7 @@ function createAuthRouter({
       const applicationAccount = await getApplicationAccount(databasePool, req.user.id);
       const applicationUser = applicationAccount?.user ?? null;
       return res.json({
-        id: req.user.id,
-        supabaseUserId: req.user.id,
+        id: applicationUser?.id ?? null,
         email: req.user.email,
         userId: applicationUser?.id ?? null,
         role: applicationUser?.role ?? null,

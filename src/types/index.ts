@@ -7,7 +7,6 @@ export type ApplicationStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
 
 export interface User {
   id: string;
-  supabaseUid: string;
   name: string;
   email: string;
   role: Role;

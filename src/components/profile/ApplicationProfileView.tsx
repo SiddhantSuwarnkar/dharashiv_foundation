@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import {
   Calendar,
-  Hash,
   Mail,
   MapPin,
   Phone,
@@ -195,11 +194,6 @@ export function ApplicationProfileView({ editHref }: { editHref: string }) {
                 value={profile.calling_mobile}
               />
               <ProfileField
-                icon={<Hash className="h-5 w-5" />}
-                label="Local member ID"
-                value={profile.id}
-              />
-              <ProfileField
                 icon={<Calendar className="h-5 w-5" />}
                 label="Date of birth"
                 value={formatDate(profile.date_of_birth)}
@@ -290,16 +284,6 @@ export function ApplicationProfileView({ editHref }: { editHref: string }) {
               <div>
                 <dt className="text-muted-foreground">Account status</dt>
                 <dd className="font-medium">{currentUser.accountStatus}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Application user ID</dt>
-                <dd className="font-medium break-all">{currentUser.id}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Supabase user ID</dt>
-                <dd className="font-medium break-all">
-                  {currentUser.supabaseUid ?? "Unavailable"}
-                </dd>
               </div>
             </dl>
           </CardContent>

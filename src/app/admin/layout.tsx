@@ -67,9 +67,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-muted/30 overflow-x-hidden">
+    <div className="flex min-h-screen bg-background overflow-x-hidden">
       <AdminSidebar />
-      <div className="md:pl-64 flex flex-col flex-1 min-w-0 w-full dark bg-background text-foreground min-h-screen">
+      <div className="md:pl-64 flex flex-col flex-1 min-w-0 w-full bg-background text-foreground min-h-screen">
         <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b bg-background px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8 justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border text-muted-foreground hover:bg-muted md:hidden shrink-0" aria-label={mobileMenuOpen ? "Close admin navigation" : "Open admin navigation"} aria-expanded={mobileMenuOpen} aria-controls="admin-mobile-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>

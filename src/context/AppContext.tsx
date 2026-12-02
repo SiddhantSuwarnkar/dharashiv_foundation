@@ -266,7 +266,6 @@ function toCurrentUser(user: BackendAuthUser): User | null {
   if (!user.applicationUser) return null;
   return {
     id: user.applicationUser.id,
-    supabaseUid: user.applicationUser.supabase_uid,
     name: user.profile?.full_name ?? user.email ?? "",
     email: user.email ?? "",
     role: user.applicationUser.role === "SYSTEM_ADMIN" ? "admin" : "other",

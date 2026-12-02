@@ -255,7 +255,6 @@ async function completeRegistration({ pool, user, input }) {
 
     return {
       userId: applicationUser.id,
-      supabaseUserId: applicationUser.supabase_uid,
       role: applicationUser.role,
       status: applicationUser.status,
       profile: {
@@ -277,7 +276,7 @@ async function completeRegistration({ pool, user, input }) {
 
 async function getApplicationAccount(pool, supabaseUserId) {
   const { rows } = await pool.query(
-    `SELECT u.id, u.supabase_uid, u.role, u.status, u.created_at, u.updated_at,
+    `SELECT u.id, u.role, u.status, u.created_at, u.updated_at,
             p.id AS profile_id, p.registration_category, p.full_name, p.village,
             p.taluka, p.district, p.current_city,
             TO_CHAR(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
@@ -333,7 +332,6 @@ async function getApplicationAccount(pool, supabaseUserId) {
   return {
     user: {
       id: row.id,
-      supabase_uid: row.supabase_uid,
       role: row.role,
       status: row.status,
       created_at: row.created_at,

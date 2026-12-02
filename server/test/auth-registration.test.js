@@ -248,8 +248,9 @@ test("does not create records from GET /me and rejects invalid profile data", as
   });
   const me = await meResponse.json();
   assert.equal(meResponse.status, 200);
+  assert.equal(me.id, null);
   assert.equal(me.userId, null);
-  assert.equal(me.supabaseUserId, testSupabaseIds[3]);
+  assert.equal(me.supabaseUserId, undefined);
   assert.equal(me.role, null);
   assert.equal(me.status, null);
   assert.equal(me.applicationUser, null);
@@ -284,7 +285,7 @@ test("creates a verified member and is idempotent on repeated callbacks", async 
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(body.supabaseUserId, testSupabaseIds[1]);
+  assert.equal(body.supabaseUserId, undefined);
   assert.equal(body.role, "GENERAL_MEMBER");
   assert.equal(body.status, "ACTIVE");
   assert.equal(body.profile.full_name, profile.fullName);
@@ -315,12 +316,14 @@ test("creates a verified member and is idempotent on repeated callbacks", async 
   });
   const me = await meResponse.json();
   assert.equal(meResponse.status, 200);
+  assert.equal(me.id, body.userId);
   assert.equal(me.userId, body.userId);
-  assert.equal(me.supabaseUserId, testSupabaseIds[1]);
+  assert.equal(me.supabaseUserId, undefined);
   assert.equal(me.role, "GENERAL_MEMBER");
   assert.equal(me.status, "ACTIVE");
   assert.equal(me.applicationUser.role, "GENERAL_MEMBER");
   assert.equal(me.applicationUser.id, body.userId);
+  assert.equal(me.applicationUser.supabase_uid, undefined);
   assert.equal(me.profile.full_name, profile.fullName);
   assert.equal(me.profile.id, body.userId);
   assert.equal(me.profile.registration_category, profile.registrationCategory);
@@ -334,7 +337,6 @@ test("creates a verified member and is idempotent on repeated callbacks", async 
   assert.equal(me.profile.whatsapp_mobile, profile.whatsappMobile);
   assert.equal(me.profile.calling_mobile, profile.callingMobile);
   assert.equal(typeof me.profile.profile_completion_percent, "number");
-  assert.equal(me.supabaseUserId, testSupabaseIds[1]);
   assert.equal(me.applicationUser.role, "GENERAL_MEMBER");
   assert.equal(me.applicationUser.status, "ACTIVE");
   assert.equal(me.profileCompletionRequired, false);

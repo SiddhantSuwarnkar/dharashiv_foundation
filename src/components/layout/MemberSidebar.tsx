@@ -40,6 +40,7 @@ export function MemberSidebar({ isOpen, setIsOpen }: SidebarProps) {
   ];
 
   const networkNav = [
+    { href: "/member/network", label: "My Network", icon: <Users className="w-5 h-5" /> },
     { href: "/member/events", label: "Events", icon: <Calendar className="w-5 h-5" /> },
     { href: "/member/jobs", label: "Jobs/Vacancies", icon: <Briefcase className="w-5 h-5" /> },
     { href: "/member/announcements", label: "Announcements", icon: <Megaphone className="w-5 h-5" /> },

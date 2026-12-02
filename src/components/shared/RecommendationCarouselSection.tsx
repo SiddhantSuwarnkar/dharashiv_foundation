@@ -216,10 +216,10 @@ export function RecommendationCarouselSection({
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-        <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-zinc-950 flex items-center gap-2.5">
+        <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
           {title}
           {!loading && (
-            <span className="flex h-6 min-w-6 px-2 items-center justify-center rounded-full bg-zinc-900 text-white text-xs font-semibold">
+            <span className="flex h-6 min-w-6 px-2 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-xs font-semibold">
               {totalCount}
             </span>
           )}
@@ -232,7 +232,7 @@ export function RecommendationCarouselSection({
                 onClick={() => void handlePageChange(-1)}
                 disabled={!canGoLeft}
                 aria-label={`Previous ${title} page`}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-card text-zinc-900 disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-foreground disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -241,7 +241,7 @@ export function RecommendationCarouselSection({
                 onClick={() => void handlePageChange(1)}
                 disabled={!canGoRight || loadingMore}
                 aria-label={`Next ${title} page`}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-card text-zinc-900 disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-foreground disabled:opacity-40"
               >
                 {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-4 w-4" />}
               </button>
@@ -249,7 +249,7 @@ export function RecommendationCarouselSection({
           )}
           <Link
             href={resolvedViewAllHref}
-            className="text-sm font-semibold text-zinc-900 hover:text-primary transition-colors"
+            className="text-sm font-semibold text-foreground hover:text-primary transition-colors"
           >
             View All
           </Link>
@@ -293,8 +293,8 @@ export function RecommendationCarouselSection({
                 aria-label={`Previous ${title}`}
                 className={`hidden sm:flex absolute -left-3 lg:-left-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
                   canGoLeft
-                    ? "border-zinc-300 text-zinc-900 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 cursor-pointer hover:scale-105"
-                    : "border-zinc-200 text-zinc-300 cursor-not-allowed opacity-50"
+                    ? "border-border text-foreground hover:bg-secondary hover:text-secondary-foreground cursor-pointer hover:scale-105"
+                    : "border-border text-muted-foreground/30 cursor-not-allowed opacity-50"
                 }`}
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -307,8 +307,8 @@ export function RecommendationCarouselSection({
                 aria-label={`Next ${title}`}
                 className={`hidden sm:flex absolute -right-3 lg:-right-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border bg-card/95 backdrop-blur-sm shadow-md transition-all duration-200 ${
                   canGoRight
-                    ? "border-zinc-300 text-zinc-900 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 cursor-pointer hover:scale-105"
-                    : "border-zinc-200 text-zinc-300 cursor-not-allowed opacity-50"
+                    ? "border-border text-foreground hover:bg-secondary hover:text-secondary-foreground cursor-pointer hover:scale-105"
+                    : "border-border text-muted-foreground/30 cursor-not-allowed opacity-50"
                 }`}
               >
                 {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-5 w-5" />}

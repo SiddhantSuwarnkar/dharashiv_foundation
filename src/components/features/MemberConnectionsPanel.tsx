@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Check, Clock3, UserRoundX, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -19,6 +20,11 @@ type ViewId = (typeof views)[number]["id"];
 export function MemberConnectionsPanel() {
   const [activeView, setActiveView] = useState<ViewId>("connections");
   const [records, setRecords] = useState<ApiConnection[]>([]);
+  const [counts, setCounts] = useState<Record<ViewId, number>>({
+    connections: 0,
+    incoming: 0,
+    outgoing: 0,
+  });
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [refresh, setRefresh] = useState(0);
@@ -36,6 +42,7 @@ export function MemberConnectionsPanel() {
         if (active) {
           setRecords(result.data);
           setTotalPages(result.pagination.totalPages);
+          setCounts((prev) => ({ ...prev, [activeView]: result.pagination.total }));
           setError(null);
         }
       })
@@ -47,7 +54,29 @@ export function MemberConnectionsPanel() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [page, refresh, view.path]);
+  }, [activeView, page, refresh, view.path]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all(
+      views.map(async (item) => {
+        const res = await apiRequest<ApiPage<ApiConnection>>(`${item.path}?page=1&limit=1`);
+        return [item.id, res.pagination.total] as const;
+      })
+    )
+      .then((entries) => {
+        if (!active) return;
+        const nextCounts = { connections: 0, incoming: 0, outgoing: 0 };
+        for (const [id, total] of entries) {
+          nextCounts[id] = total;
+        }
+        setCounts(nextCounts);
+      })
+      .catch(() => {
+        // Ignore background count refresh failure; active list displays real errors
+      });
+    return () => { active = false; };
+  }, [refresh]);
 
   async function performAction(connection: ApiConnection, action: "accept" | "reject" | "cancel" | "remove") {
     if (action === "remove" && !window.confirm(`Remove ${connection.member_name} from your connections?`)) return;
@@ -74,38 +103,60 @@ export function MemberConnectionsPanel() {
     }
   }
 
-  const emptyMessages: Record<ViewId, string> = {
-    connections: "Accepted connections will appear here.",
-    incoming: "You have no pending incoming requests.",
-    outgoing: "You have no pending outgoing requests.",
+  const emptyStates: Record<ViewId, { heading: string; body: string; showDiscover: boolean }> = {
+    connections: {
+      heading: "No connections yet",
+      body: "Start discovering entrepreneurs to build your network.",
+      showDiscover: true,
+    },
+    incoming: {
+      heading: "No received requests",
+      body: "Incoming connection requests from community members will appear here.",
+      showDiscover: false,
+    },
+    outgoing: {
+      heading: "No sent requests",
+      body: "Connection requests you send to other members will appear here.",
+      showDiscover: true,
+    },
   };
+
+  const emptyState = emptyStates[activeView];
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">My Network</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage your connection requests and accepted connections.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">My Network</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Manage your connections and pending requests.</p>
       </header>
 
-      <div className="flex flex-wrap gap-2 border-b pb-3" aria-label="Network sections">
-        {views.map((item) => (
-          <Button
-            key={item.id}
-            type="button"
-            variant={activeView === item.id ? "default" : "ghost"}
-            onClick={() => {
-              setActiveView(item.id);
-              setPage(1);
-              setLoading(true);
-              setRecords([]);
-              setError(null);
-              setNotice(null);
-            }}
-            aria-pressed={activeView === item.id}
-          >
-            {item.label}
-          </Button>
-        ))}
+      <div className="flex flex-wrap gap-6 border-b border-border" role="tablist" aria-label="Network sections">
+        {views.map((item) => {
+          const isActive = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => {
+                setActiveView(item.id);
+                setPage(1);
+                setLoading(true);
+                setRecords([]);
+                setError(null);
+                setNotice(null);
+              }}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                isActive
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {item.label} ({counts[item.id]})
+            </button>
+          );
+        })}
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
@@ -114,17 +165,24 @@ export function MemberConnectionsPanel() {
       {loading ? (
         <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading {view.label.toLowerCase()}...</p>
       ) : records.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center sm:p-12">
-            <Users className="mx-auto h-10 w-10 text-muted-foreground" />
-            <h2 className="mt-4 text-lg font-semibold">{view.label}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{emptyMessages[activeView]}</p>
+        <Card className="border-border bg-card">
+          <CardContent className="p-10 text-center sm:p-14">
+            <Users className="mx-auto h-10 w-10 text-muted-foreground/70" />
+            <h2 className="mt-4 text-lg font-semibold text-foreground">{emptyState.heading}</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{emptyState.body}</p>
+            {emptyState.showDiscover && (
+              <div className="mt-6">
+                <Button asChild className="rounded-lg px-6">
+                  <Link href="/member/discover">Discover Entrepreneurs</Link>
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
           {records.map((connection) => (
-            <Card key={connection.id} className="border-orange-100/80 shadow-sm">
+            <Card key={connection.id} className="border-border bg-card shadow-sm">
               <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <div className="min-w-0">
                   <MemberIdentityLink memberId={connection.member_id} name={connection.member_name} />

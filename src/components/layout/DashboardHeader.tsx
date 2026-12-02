@@ -33,15 +33,42 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationError, setNotificationError] = useState<string | null>(null);
 
-  // Generate breadcrumbs from pathname
-  const paths = pathname.split('/').filter(p => p);
-  const breadcrumbs = ["Home", ...paths.map(p => p.charAt(0).toUpperCase() + p.slice(1))];
+  // Generate clickable breadcrumbs from pathname (hide raw UUIDs)
+  const paths = pathname.split("/").filter(Boolean);
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const formatSegmentLabel = (segment: string) => {
+    if (uuidPattern.test(segment)) return "Details";
+    return segment
+      .split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+  };
+  const breadcrumbs = [
+    { label: "Home", href: "/" },
+    ...paths.map((segment, idx) => ({
+      label: formatSegmentLabel(segment),
+      href: `/${paths.slice(0, idx + 1).join("/")}`,
+    })),
+  ];
 
   useEffect(() => {
-    const timeout = window.setTimeout(
-      () => setIsDark(document.documentElement.classList.contains("dark")),
-      0
-    );
+    let savedDark = false;
+    try {
+      const stored = window.localStorage.getItem("theme");
+      if (stored === "dark") {
+        document.documentElement.classList.add("dark");
+        savedDark = true;
+      } else if (stored === "light") {
+        document.documentElement.classList.remove("dark");
+        savedDark = false;
+      } else {
+        savedDark = document.documentElement.classList.contains("dark");
+      }
+    } catch {
+      savedDark = document.documentElement.classList.contains("dark");
+    }
+
+    const timeout = window.setTimeout(() => setIsDark(savedDark), 0);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -93,10 +120,16 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
       : "/member/notifications";
 
   const toggleTheme = () => {
-    if (typeof document !== 'undefined') {
+    if (typeof document !== "undefined") {
       const root = document.documentElement;
-      root.classList.toggle('dark');
-      setIsDark(root.classList.contains('dark'));
+      root.classList.toggle("dark");
+      const nextDark = root.classList.contains("dark");
+      setIsDark(nextDark);
+      try {
+        window.localStorage.setItem("theme", nextDark ? "dark" : "light");
+      } catch {
+        // Ignore storage restriction errors
+      }
     }
   };
 
@@ -109,16 +142,26 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
       <div className="flex flex-1 justify-between items-center gap-x-4 self-stretch lg:gap-x-6">
         
         {/* Left: Breadcrumbs */}
-        <div className="hidden sm:flex text-sm text-muted-foreground whitespace-nowrap">
-          {breadcrumbs.map((crumb, i) => (
-            <span key={i} className="flex items-center">
-              {i > 0 && <span className="mx-2 text-muted-foreground/50">{'>'}</span>}
-              <span className={i === breadcrumbs.length - 1 ? "font-semibold text-foreground" : ""}>
-                {crumb}
+        <nav aria-label="Breadcrumb" className="hidden sm:flex text-sm text-muted-foreground whitespace-nowrap">
+          {breadcrumbs.map((crumb, i) => {
+            const isLast = i === breadcrumbs.length - 1;
+            return (
+              <span key={crumb.href} className="flex items-center">
+                {i > 0 && <span className="mx-2 text-muted-foreground/50">{">"}</span>}
+                {isLast ? (
+                  <span className="font-semibold text-foreground">{crumb.label}</span>
+                ) : (
+                  <Link
+                    href={crumb.href}
+                    className="hover:text-primary hover:underline transition-colors"
+                  >
+                    {crumb.label}
+                  </Link>
+                )}
               </span>
-            </span>
-          ))}
-        </div>
+            );
+          })}
+        </nav>
 
         {/* Center: Search */}
         <div className="flex-1 max-w-lg hidden md:flex items-center mx-4">

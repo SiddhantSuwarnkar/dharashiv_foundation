@@ -34,7 +34,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   if (!currentUser) {
     if (!authError) return null;
     return (
-      <div role="alert" className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#FAF9F7] p-6 text-center">
+      <div role="alert" className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <p className="text-red-600 font-medium">{authError}</p>
         <Link href="/login" className="text-primary hover:underline">Return to sign in</Link>
       </div>
