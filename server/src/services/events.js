@@ -53,6 +53,9 @@ function validateEvent(input, partial = false) {
       event.registration_fee = fee;
     }
   }
+  if (event.banner_url && !/^https:\/\//i.test(event.banner_url)) {
+    throw new HttpError(400, "invalid_banner_url", "bannerUrl must be a valid https:// URL.");
+  }
   if (!partial || Object.hasOwn(input, "startAt")) event.start_at = eventDate(input.startAt, "startAt", true);
   if (Object.hasOwn(input, "endAt")) event.end_at = eventDate(input.endAt, "endAt", false);
   if (event.end_at && event.start_at && new Date(event.end_at) <= new Date(event.start_at)) {

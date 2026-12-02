@@ -3,16 +3,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { Download, KeyRound, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
+import { apiRequest } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
 
 export function AccountSettingsPanel() {
   const { currentUser, applicationProfile, logout } = useAppContext();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   async function signOut() {
     setLoggingOut(true);
@@ -26,6 +33,49 @@ export function AccountSettingsPanel() {
     }
   }
 
+  async function handleExportData() {
+    setExporting(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const result = await apiRequest<{ data: unknown }>("/api/profile/me/export");
+      const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "dharashiv-profile-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setStatusMessage("Your data export has been downloaded.");
+    } catch (exportErr) {
+      setError(exportErr instanceof Error ? exportErr.message : "Unable to export your data.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (deleteText.trim().toUpperCase() !== "DELETE") {
+      setError('Type "DELETE" to permanently delete your account.');
+      return;
+    }
+    setDeleting(true);
+    setError(null);
+    try {
+      await apiRequest<{ data: { deleted: boolean } }>("/api/profile/me", {
+        method: "DELETE",
+        body: JSON.stringify({ confirmation: "DELETE" }),
+      });
+      await logout();
+      router.replace("/");
+    } catch (delErr) {
+      setError(delErr instanceof Error ? delErr.message : "Unable to delete your account.");
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header>
@@ -33,6 +83,7 @@ export function AccountSettingsPanel() {
         <p className="mt-1 text-sm text-muted-foreground">Manage your account and sign-in security.</p>
       </header>
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {statusMessage && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">{statusMessage}</p>}
 
       <Card>
         <CardHeader>
@@ -63,11 +114,49 @@ export function AccountSettingsPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" />Preferences and privacy</CardTitle>
-          <CardDescription>These preferences are not stored by the current V1 backend.</CardDescription>
+          <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" />Data &amp; Privacy</CardTitle>
+          <CardDescription>Download a copy of your account data or permanently erase your profile.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">Notification preferences and public-profile visibility are not available yet. No unsaved or browser-only switches are shown.</p>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">Export your profile details, applications, event registrations, and connections as JSON.</p>
+            <Button variant="outline" onClick={() => void handleExportData()} disabled={exporting}>
+              <Download className="mr-2 h-4 w-4" />{exporting ? "Exporting..." : "Download my data"}
+            </Button>
+          </div>
+          <div className="border-t border-border pt-4">
+            {!showDeleteConfirm ? (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="text-sm text-muted-foreground">Permanently delete your profile, connections, and uploaded files from the community portal.</p>
+                <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setShowDeleteConfirm(true)}>
+                  <Trash2 className="mr-2 h-4 w-4" />Delete account
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                <p className="text-sm font-medium text-destructive">This action cannot be undone. Type DELETE below to confirm.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Input
+                    value={deleteText}
+                    onChange={(e) => setDeleteText(e.target.value)}
+                    placeholder="Type DELETE"
+                    className="max-w-xs"
+                    aria-label="Confirm account deletion"
+                  />
+                  <Button
+                    variant="destructive"
+                    disabled={deleting || deleteText.trim().toUpperCase() !== "DELETE"}
+                    onClick={() => void handleDeleteAccount()}
+                  >
+                    {deleting ? "Deleting..." : "Confirm permanent deletion"}
+                  </Button>
+                  <Button variant="ghost" disabled={deleting} onClick={() => { setShowDeleteConfirm(false); setDeleteText(""); }}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

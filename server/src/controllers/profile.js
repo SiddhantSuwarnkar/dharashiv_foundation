@@ -1,4 +1,5 @@
 const {
+  deleteMyAccount,
   deleteProfileImage,
   exportMyProfileData,
   getAuthorizedFile,
@@ -22,6 +23,15 @@ async function exportMe(req, res) {
     "Cache-Control": "private, no-store",
   });
   return res.json({ data: snapshot });
+}
+
+async function deleteMe(req, res) {
+  const result = await deleteMyAccount(
+    req.app.locals.databasePool,
+    req.user.localUserId,
+    req.body?.confirmation
+  );
+  return res.json({ data: result });
 }
 
 async function updateMe(req, res) {
@@ -67,6 +77,7 @@ async function getFile(req, res) {
 
 module.exports = {
   businessCategories,
+  deleteMe,
   exportMe,
   getFile,
   me,

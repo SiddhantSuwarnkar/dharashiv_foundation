@@ -61,6 +61,7 @@ export default function RegisterPage() {
   const [businessCategoriesError, setBusinessCategoriesError] = useState<string | null>(null);
   const [hasAuthenticatedSession, setHasAuthenticatedSession] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "", gaon: "", taluka: "", district: "", currentCity: "",
@@ -148,8 +149,18 @@ export default function RegisterPage() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
     const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
-    fetch(`${apiUrl}/api/auth/business-categories`, { cache: "no-store" })
+    const headers: Record<string, string> = {};
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      headers["X-Request-ID"] = crypto.randomUUID();
+    }
+    fetch(`${apiUrl}/api/auth/business-categories`, {
+      cache: "no-store",
+      headers,
+      signal: controller.signal,
+    })
       .then(async (response) => {
         const result: unknown = await response.json().catch(() => null);
         if (!response.ok || !result || typeof result !== "object" || !("data" in result) || !Array.isArray(result.data)) {
@@ -167,8 +178,15 @@ export default function RegisterPage() {
       })
       .catch(() => {
         if (active) setBusinessCategoriesError("Business categories could not be loaded. Please try again later.");
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timeoutId);
+    };
   }, []);
 
   useEffect(() => {
@@ -215,6 +233,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!termsAccepted) {
+      setError("Please accept the Terms of Service and Privacy Policy to continue.");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -231,7 +254,7 @@ export default function RegisterPage() {
         registrationCategory: formData.registrationCategory,
         businessCategory: formData.businessCategory.trim(),
         businessType: formData.businessType.trim(),
-        termsAccepted: true,
+        termsAccepted,
       };
 
       const supabase = getSupabaseBrowserClient();
@@ -554,6 +577,22 @@ export default function RegisterPage() {
           )}
 
           <div className="flex flex-col items-center gap-4 pt-4">
+            <label className="flex items-start gap-2.5 text-xs text-muted-foreground max-w-md cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                required
+              />
+              <span>
+                I agree to the{" "}
+                <Link href="/terms" className="text-primary hover:underline font-medium">Terms of Service</Link>
+                {" "}and{" "}
+                <Link href="/privacy" className="text-primary hover:underline font-medium">Privacy Policy</Link>
+                , and consent to processing of my community profile data.
+              </span>
+            </label>
             {success && (
               <div role="status" className="w-full p-4 text-sm font-medium text-green-700 bg-green-50 border border-green-200 rounded-lg shadow-sm">
                 {success}
@@ -602,12 +641,6 @@ export default function RegisterPage() {
               </Button>
             )}
             
-            <p className="text-xs text-muted-foreground text-center max-w-md">
-              By creating or completing an account, you agree to our{" "}
-              <Link href="/terms" className="text-primary hover:underline font-medium">Terms of Service</Link>
-              {" "}and{" "}
-              <Link href="/privacy" className="text-primary hover:underline font-medium">Privacy Policy</Link>.
-            </p>
             <p className="text-sm text-muted-foreground">
               Already have an account? <Link href="/login" className="text-primary hover:underline font-medium">Log in</Link>
             </p>

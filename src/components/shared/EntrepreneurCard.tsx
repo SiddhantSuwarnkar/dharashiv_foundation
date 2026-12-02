@@ -25,7 +25,7 @@ export function EntrepreneurCard({
   entrepreneur: Entrepreneur;
   compact?: boolean;
 }) {
-  const { currentUser, connections, sendConnectionRequest, acceptConnectionRequest, openChat } = useAppContext();
+  const { currentUser, connections, acceptConnectionRequest, openChat } = useAppContext();
   const [sentLocally, setSentLocally] = useState(false);
   
   const connection = connections.find(c => 
@@ -66,8 +66,11 @@ export function EntrepreneurCard({
             method: "POST",
             body: JSON.stringify({ memberId: entrepreneur.id }),
           });
-        } catch {
-          sendConnectionRequest(entrepreneur.id);
+        } catch (err) {
+          setSentLocally(false);
+          if (typeof window !== "undefined") {
+            window.alert(err instanceof Error ? err.message : "Unable to send connection request. Please try again.");
+          }
         }
       } else if (connectAction === "Accept" && connection) {
         acceptConnectionRequest(connection.id);

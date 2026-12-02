@@ -474,10 +474,11 @@ async function updateJobHiring(pool, jobId, hiredCount) {
 async function listApplicationHistory(pool, applicationId) {
   const { rows } = await pool.query(
     `SELECT h.id,h.application_id,h.previous_status,h.new_status,h.changed_at,
-            p.full_name AS changed_by_name
+            COALESCE(p.full_name, 'Former user') AS changed_by_name
        FROM job_application_status_history h
-       JOIN profiles p ON p.id=h.changed_by
-      WHERE h.application_id=$1 ORDER BY h.changed_at ASC,h.id ASC`,
+       LEFT JOIN profiles p ON p.id=h.changed_by
+      WHERE h.application_id=$1 ORDER BY h.changed_at ASC,h.id ASC
+      LIMIT 200`,
     [uuid(applicationId, "applicationId")]
   );
   if (!rows.length) {

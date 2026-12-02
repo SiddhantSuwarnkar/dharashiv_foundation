@@ -58,7 +58,8 @@ $migrations = @(
     "server/src/db/migrations/003_platform_upgrade.sql",
     "server/src/db/migrations/004_event_and_job_application_details.sql",
     "server/src/db/migrations/005_recommendation_indexes.sql",
-    "server/src/db/migrations/006_compliance_and_audit.sql"
+    "server/src/db/migrations/006_compliance_and_audit.sql",
+    "server/src/db/migrations/007_account_deletion_and_indexes.sql"
 )
 
 foreach ($mig in $migrations) {

@@ -98,14 +98,57 @@ export function verifyBackendSession(accessToken: string): Promise<BackendAuthUs
   return promise;
 }
 
+async function authFetch(path: string, init: RequestInit = {}, maxRetries = 0): Promise<Response> {
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
+  const method = String(init.method || "GET").toUpperCase();
+  const isIdempotentRead = method === "GET" || method === "HEAD";
+  const headers = new Headers(init.headers || {});
+  if (!headers.has("X-Request-ID") && typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    headers.set("X-Request-ID", crypto.randomUUID());
+  }
+  if (["POST", "PUT", "PATCH"].includes(method) && !headers.has("Idempotency-Key") && typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    headers.set("Idempotency-Key", crypto.randomUUID());
+  }
+
+  let attempt = 0;
+  while (true) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const response = await fetch(`${apiUrl}${path}`, {
+        ...init,
+        headers,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (isIdempotentRead && attempt < maxRetries && (response.status === 502 || response.status === 503 || response.status === 504)) {
+        attempt += 1;
+        await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 200 * 2 ** attempt)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new Error("The request timed out. Please check your connection and try again.");
+      }
+      if (isIdempotentRead && attempt < maxRetries) {
+        attempt += 1;
+        await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 200 * 2 ** attempt)));
+        continue;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
 async function fetchBackendSession(accessToken: string): Promise<BackendAuthUser> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-  const response = await fetch(`${apiUrl}/api/auth/me`, {
+  const response = await authFetch("/api/auth/me", {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
-    cache: "no-store",
-  });
+  }, 2);
 
   const result: unknown = await response.json().catch(() => null);
 
@@ -258,15 +301,13 @@ export async function completeBackendRegistration(
   accessToken: string,
   profile: Record<string, unknown>
 ): Promise<RegistrationCompletion> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-  const response = await fetch(`${apiUrl}/api/auth/complete-registration`, {
+  const response = await authFetch("/api/auth/complete-registration", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(profile),
-    cache: "no-store",
   });
 
   const result: unknown = await response.json().catch(() => null);
@@ -303,15 +344,13 @@ export async function completeBackendRegistration(
 }
 
 export async function verifyCurrentPassword(accessToken: string, currentPassword: string): Promise<void> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-  const response = await fetch(`${apiUrl}/api/auth/verify-password`, {
+  const response = await authFetch("/api/auth/verify-password", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ currentPassword }),
-    cache: "no-store",
   });
 
   const result: unknown = await response.json().catch(() => null);
@@ -325,15 +364,13 @@ export async function changeAccountPassword(
   currentPassword: string,
   newPassword: string
 ): Promise<void> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-  const response = await fetch(`${apiUrl}/api/auth/change-password`, {
+  const response = await authFetch("/api/auth/change-password", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ currentPassword, newPassword }),
-    cache: "no-store",
   });
 
   const result: unknown = await response.json().catch(() => null);

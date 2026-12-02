@@ -47,6 +47,7 @@ class CircuitBreaker {
     this.state = "CLOSED";
     this.consecutiveFailures = 0;
     this.openedAt = 0;
+    this.halfOpenInFlight = false;
   }
 
   allowRequest() {
@@ -54,10 +55,15 @@ class CircuitBreaker {
     if (this.state === "OPEN") {
       if (Date.now() - this.openedAt >= this.resetTimeoutMs) {
         this.state = "HALF_OPEN";
+        this.halfOpenInFlight = true;
         return true;
       }
       return false;
     }
+    if (this.halfOpenInFlight) {
+      return false;
+    }
+    this.halfOpenInFlight = true;
     return true;
   }
 
@@ -68,9 +74,11 @@ class CircuitBreaker {
     this.state = "CLOSED";
     this.consecutiveFailures = 0;
     this.openedAt = 0;
+    this.halfOpenInFlight = false;
   }
 
   onFailure() {
+    this.halfOpenInFlight = false;
     this.consecutiveFailures += 1;
     if (this.state === "HALF_OPEN" || this.consecutiveFailures >= this.failureThreshold) {
       if (this.state !== "OPEN") {
@@ -82,6 +90,15 @@ class CircuitBreaker {
       this.state = "OPEN";
       this.openedAt = Date.now();
     }
+  }
+
+  snapshot() {
+    return {
+      name: this.name,
+      state: this.state,
+      consecutiveFailures: this.consecutiveFailures,
+      openedAt: this.openedAt || null,
+    };
   }
 }
 
@@ -167,10 +184,16 @@ async function fetchWithResilience(url, init = {}, {
 }
 
 function createLoadSheddingMiddleware({
-  maxInFlight = Number(process.env.MAX_IN_FLIGHT_REQUESTS || 250),
-  maxEventLoopLagMs = Number(process.env.MAX_EVENT_LOOP_LAG_MS || 500),
+  maxInFlight = Number(process.env.MAX_IN_FLIGHT_REQUESTS ?? 250),
+  maxEventLoopLagMs = Number(process.env.MAX_EVENT_LOOP_LAG_MS ?? 500),
   isShuttingDown = () => false,
 } = {}) {
+  if (!Number.isInteger(maxInFlight) || maxInFlight < 1) {
+    throw new Error("MAX_IN_FLIGHT_REQUESTS must be a positive integer.");
+  }
+  if (!Number.isFinite(maxEventLoopLagMs) || maxEventLoopLagMs < 10) {
+    throw new Error("MAX_EVENT_LOOP_LAG_MS must be a finite number >= 10.");
+  }
   let inFlight = 0;
   let currentLagMs = 0;
   let consecutiveHighLag = 0;
@@ -225,6 +248,13 @@ function createLoadSheddingMiddleware({
     res.once("finish", done);
     res.once("close", done);
     return next();
+  };
+
+}
+
+function getResilienceMetrics() {
+  return {
+    retryRatioCap: 0.1,
   };
 }
 

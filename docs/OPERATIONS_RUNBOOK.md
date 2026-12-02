@@ -26,3 +26,16 @@
 1. Take an encrypted dump (`pg_dump --format=custom --no-owner "$DATABASE_URL"`) and record UTC timestamp.
 2. Restore into an isolated staging database (`pg_restore --exit-on-error --no-owner --dbname "$RESTORE_DATABASE_URL"`).
 3. Verify row counts, `SELECT 1`, and file storage checksum consistency within target RTO (`< 30m`) and RPO (`<= 24h` daily / PITR continuous WAL).
+
+### D. Release Rollback Procedure (Target < 2 Minutes)
+1. Identify the last known-good commit SHA or Vercel deployment ID (`git log --oneline -n 10`).
+2. Promote the previous stable Vercel deployment for frontend, and check out the prior release tag on API host, run `npm ci --prefix server`, and `pm2 reload dharashiv-api`.
+3. Verify `/api/live` (`200`) and `/api/ready` (`200`), and watch structured logs for 5xx error spikes or schema mismatches.
+
+### E. Disk Full / File Storage Cleanup
+1. Inspect `FILE_STORAGE_DIR` disk usage (`df -h`) and count orphaned `.pending-delete-*` files older than 1 hour.
+2. Remove stale `.pending-delete-*` temporary files only (never delete referenced upload UUID directories without DB audit).
+
+### F. Escalation & Blameless Postmortem Template
+- **Severity 1 (Site/Auth Down):** Acknowledge within 15 minutes; mitigate via Supabase status check, circuit-breaker verification, or rollback.
+- **Postmortem Sections:** Summary & Customer Impact · Timeline (UTC) · Root Cause & Contributing Factors · What Went Well / Gaps · Concrete Preventive Action Items (Owner + Due Date).

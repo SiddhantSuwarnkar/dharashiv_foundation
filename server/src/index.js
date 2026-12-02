@@ -1,4 +1,3 @@
-const crypto = require("node:crypto");
 const net = require("node:net");
 const compression = require("compression");
 const cors = require("cors");
@@ -6,7 +5,8 @@ const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const { ipKeyGenerator } = rateLimit;
-const { pool, testDatabaseConnection } = require("./config/db");
+const { getPoolMetrics, pool, testDatabaseConnection } = require("./config/db");
+const { supabaseBreaker } = require("./config/supabase");
 const { logger } = require("./lib/logger");
 const { createLoadSheddingMiddleware } = require("./lib/resilience");
 const authRoutes = require("./routes/auth");
@@ -42,7 +42,20 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const configuredOrigins = process.env.CORS_ORIGINS ||
   (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
 const allowedOrigins = new Set(
-  configuredOrigins.split(",").map((origin) => origin.trim()).filter(Boolean)
+  configuredOrigins
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+    .map((origin) => {
+      if (origin === "*" || origin.includes("*")) {
+        throw new Error("CORS_ORIGINS must not contain wildcard origins.");
+      }
+      try {
+        return new URL(origin).origin;
+      } catch {
+        throw new Error(`CORS_ORIGINS contains invalid URL: ${origin}`);
+      }
+    })
 );
 
 if (allowedOrigins.size === 0) {
@@ -61,9 +74,9 @@ app.use(cors({
   origin(origin, callback) {
     callback(null, !origin || allowedOrigins.has(origin));
   },
-  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Authorization", "Content-Type", "X-Request-ID", "traceparent", "Idempotency-Key"],
-  exposedHeaders: ["X-Request-ID", "Idempotency-Replayed"],
+  exposedHeaders: ["X-Request-ID", "traceparent", "Idempotency-Replayed"],
   maxAge: 86400,
 }));
 app.use(express.json({ limit: "1mb" }));
@@ -76,23 +89,23 @@ function resolveClientIp(req) {
   return req.ip || req.socket?.remoteAddress || "127.0.0.1";
 }
 
-function resolveRateLimitKey(req) {
-  const authHeader = req.get("authorization") || "";
-  const match = /^Bearer\s+(\S+)$/i.exec(authHeader);
-  if (match) {
-    const tokenHash = crypto.createHash("sha256").update(match[1]).digest("hex").slice(0, 24);
-    return `user:${tokenHash}`;
-  }
+function resolveIpRateLimitKey(req) {
   return `ip:${ipKeyGenerator(resolveClientIp(req))}`;
 }
 
-function createRateLimiter(limit, windowMs) {
+function resolveUserRateLimitKey(req) {
+  if (req.user?.localUserId) return `user:${req.user.localUserId}`;
+  if (req.user?.id) return `sb:${req.user.id}`;
+  return resolveIpRateLimitKey(req);
+}
+
+function createRateLimiter(limit, windowMs, keyGenerator = resolveIpRateLimitKey) {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    keyGenerator: resolveRateLimitKey,
+    keyGenerator,
     validate: { keyGeneratorIpFallback: false },
     handler(_req, res) {
       res.status(429).json({
@@ -113,9 +126,11 @@ function configuredLimit(name, fallback) {
   return value;
 }
 
-const apiRateLimit = createRateLimiter(configuredLimit("API_RATE_LIMIT", 600), 15 * 60 * 1000);
-const authRateLimit = createRateLimiter(configuredLimit("AUTH_RATE_LIMIT", 60), 15 * 60 * 1000);
-const mutationRateLimit = createRateLimiter(configuredLimit("MUTATION_RATE_LIMIT", 120), 15 * 60 * 1000);
+const apiIpRateLimit = createRateLimiter(configuredLimit("API_RATE_LIMIT", 600), 15 * 60 * 1000, resolveIpRateLimitKey);
+const apiUserRateLimit = createRateLimiter(configuredLimit("USER_RATE_LIMIT", 400), 15 * 60 * 1000, resolveUserRateLimitKey);
+const authRateLimit = createRateLimiter(configuredLimit("AUTH_RATE_LIMIT", 60), 15 * 60 * 1000, resolveIpRateLimitKey);
+const passwordCheckRateLimit = createRateLimiter(configuredLimit("AUTH_PASSWORD_RATE_LIMIT", 10), 15 * 60 * 1000, resolveIpRateLimitKey);
+const mutationRateLimit = createRateLimiter(configuredLimit("MUTATION_RATE_LIMIT", 120), 15 * 60 * 1000, resolveIpRateLimitKey);
 const idempotency = createIdempotencyMiddleware();
 
 app.get("/api/live", (_req, res) => {
@@ -128,7 +143,12 @@ app.get("/api/ready", async (_req, res) => {
   }
   try {
     await testDatabaseConnection();
-    return res.json({ status: "ready", database: "connected" });
+    return res.json({
+      status: "ready",
+      database: "connected",
+      pool: getPoolMetrics(),
+      dependencies: { supabase: supabaseBreaker.snapshot() },
+    });
   } catch (error) {
     logger.warn("Readiness probe failed.", { code: error?.code || "unknown" });
     return res.status(503).json({ status: "unavailable", database: "disconnected" });
@@ -142,7 +162,7 @@ app.get("/api/health", (_req, res) => {
   return res.json({ status: "ok", message: "Backend is running" });
 });
 
-app.use("/api", apiRateLimit, (_req, res, next) => {
+app.use("/api", apiIpRateLimit, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
@@ -152,13 +172,15 @@ app.use("/api", (req, res, next) => {
   }
   return next();
 });
+app.use("/api/auth/verify-password", passwordCheckRateLimit);
+app.use("/api/auth/change-password", passwordCheckRateLimit);
 app.use("/api/auth", (req, res, next) => {
   if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
     return authRateLimit(req, res, next);
   }
   return next();
 }, idempotency, authRoutes);
-app.use("/api", authenticateUser, requireActiveAccount, idempotency);
+app.use("/api", authenticateUser, requireActiveAccount, apiUserRateLimit, idempotency);
 app.use("/api/profile", profileRoutes);
 app.use("/api/files", fileRoutes);
 app.use("/api/jobs", jobRoutes);
@@ -187,7 +209,8 @@ async function start() {
     throw new Error("Backend startup aborted because PostgreSQL is unavailable.");
   }
 
-  const server = app.listen(port);
+  const bindHost = process.env.HOST ? process.env.HOST.trim() : undefined;
+  const server = bindHost ? app.listen(port, bindHost) : app.listen(port);
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   server.keepAliveTimeout = 5000;
@@ -238,6 +261,19 @@ async function start() {
 
   process.once("SIGINT", () => shutdown("SIGINT"));
   process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("unhandledRejection", (reason) => {
+    logger.error("Unhandled promise rejection.", {
+      name: reason instanceof Error ? reason.name : typeof reason,
+      message: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
+  process.on("uncaughtException", (error) => {
+    logger.error("Uncaught exception.", {
+      name: error?.name || "Error",
+      message: error?.message || "unknown",
+    });
+    shutdown("UNCAUGHT_EXCEPTION");
+  });
   return server;
 }
 

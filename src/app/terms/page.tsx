@@ -6,6 +6,9 @@ import { Footer } from "@/components/layout/Footer";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description: "Terms of Service governing membership and usage of the Dharashiv Foundation platform.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 export default function TermsPage() {

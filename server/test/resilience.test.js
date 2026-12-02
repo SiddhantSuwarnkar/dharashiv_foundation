@@ -15,8 +15,8 @@ const { createIdempotencyMiddleware } = require("../src/middleware/idempotency")
 const requestContextMiddleware = require("../src/middleware/request-context");
 const { handleError, HttpError } = require("../src/lib/errors");
 const { notifyActiveAdmins } = require("../src/services/notifications");
-const { exportMyProfileData } = require("../src/services/profile");
-const { completeRegistration } = require("../src/services/registration");
+const { deleteMyAccount, exportMyProfileData } = require("../src/services/profile");
+const { RegistrationValidationError, completeRegistration } = require("../src/services/registration");
 const { createAuthRouter } = require("../src/routes/auth");
 
 test("redactSensitive scrubs PII, secrets, Bearer tokens, and JWTs", () => {
@@ -304,4 +304,89 @@ test("auth password verify and change endpoints require valid current password b
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test("CircuitBreaker limits HALF_OPEN to one concurrent probe and load shedding validates bounds", () => {
+  const breaker = new CircuitBreaker({ name: "half-open-test", failureThreshold: 2, resetTimeoutMs: 5 });
+  breaker.onFailure();
+  breaker.onFailure();
+  assert.equal(breaker.state, "OPEN");
+  breaker.openedAt = Date.now() - 20;
+
+  assert.equal(breaker.allowRequest(), true);
+  assert.equal(breaker.state, "HALF_OPEN");
+  assert.equal(breaker.allowRequest(), false);
+  breaker.onSuccess();
+  assert.equal(breaker.state, "CLOSED");
+  assert.equal(breaker.allowRequest(), true);
+
+  assert.throws(() => createLoadSheddingMiddleware({ maxInFlight: Number.NaN }), /MAX_IN_FLIGHT_REQUESTS/);
+  assert.throws(() => createLoadSheddingMiddleware({ maxEventLoopLagMs: 0 }), /MAX_EVENT_LOOP_LAG_MS/);
+});
+
+test("GDPR export queries updated_at safely and deleteMyAccount enforces confirmation & sole-admin guard", async () => {
+  const queries = [];
+  const fakePool = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (sql.includes("FROM users u") || sql.includes("FROM profiles")) {
+        return { rows: [{ id: "00000000-0000-4000-8000-000000000001", registration_category: "member", full_name: "Test", profile_completion_percent: 100, skills: null }] };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        async query(sql) {
+          queries.push({ sql });
+          if (sql.includes("FOR UPDATE")) {
+            return { rows: [{ id: "00000000-0000-4000-8000-000000000001", role: "SYSTEM_ADMIN", status: "ACTIVE" }] };
+          }
+          if (sql.includes("COUNT(*)::int AS active_admins")) {
+            return { rows: [{ active_admins: 1 }] };
+          }
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+
+  const snap = await exportMyProfileData(fakePool, "00000000-0000-4000-8000-000000000001");
+  const connSql = queries.find((q) => q.sql.includes("FROM connections"))?.sql || "";
+  assert.ok(!connSql.includes("responded_at"));
+  assert.ok(connSql.includes("updated_at"));
+  assert.ok(Array.isArray(snap.files));
+  assert.ok(Array.isArray(snap.notifications));
+
+  await assert.rejects(
+    () => deleteMyAccount(fakePool, "00000000-0000-4000-8000-000000000001", "NOPE"),
+    /invalid_confirmation|DELETE/
+  );
+  await assert.rejects(
+    () => deleteMyAccount(fakePool, "00000000-0000-4000-8000-000000000001", "DELETE"),
+    /sole active system administrator/
+  );
+});
+
+test("completeRegistration rejects unaccepted Terms of Service and Privacy Policy", async () => {
+  await assert.rejects(
+    () => completeRegistration({
+      pool: {},
+      user: { id: "sb-1", email: "user@example.com" },
+      input: {
+        fullName: "Consent Test",
+        village: "Ter",
+        taluka: "Dharashiv",
+        district: "Dharashiv",
+        currentCity: "Pune",
+        dateOfBirth: "1999-05-01",
+        gender: "Male",
+        whatsappMobile: "9876543210",
+        callingMobile: "9876543210",
+        registrationCategory: "student",
+        termsAccepted: false,
+      },
+    }),
+    (err) => err instanceof RegistrationValidationError && /Terms of Service/.test(err.message)
+  );
 });

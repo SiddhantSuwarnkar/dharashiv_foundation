@@ -1,5 +1,6 @@
 const { pool } = require("../config/db");
 const { HttpError } = require("../lib/errors");
+const { logger } = require("../lib/logger");
 const { optionalText, requiredText, uuid } = require("../lib/validation");
 const {
   purgeStagedFile,
@@ -563,36 +564,55 @@ async function getAuthorizedFile(databasePool, user, fileId) {
   return { ...file, content };
 }
 
-async function exportMyProfileData(pool, userId) {
+async function exportMyProfileData(databasePool, userId) {
   const id = uuid(userId, "userId");
-  const profile = await getProfile(pool, id);
-  const [applications, registrations, connections] = await Promise.all([
-    pool.query(
+  const profile = await getProfile(databasePool, id);
+  const [applications, registrations, connections, files, notifications] = await Promise.all([
+    databasePool.query(
       `SELECT ja.id, ja.job_id, j.title AS job_title, ja.status, ja.created_at, ja.updated_at
          FROM job_applications ja
          JOIN jobs j ON j.id = ja.job_id
         WHERE ja.applicant_id = $1
-        ORDER BY ja.created_at DESC`,
+        ORDER BY ja.created_at DESC
+        LIMIT 200`,
       [id]
     ),
-    pool.query(
+    databasePool.query(
       `SELECT er.id, er.event_id, e.title AS event_title, er.status, er.payment_status, er.created_at
          FROM event_registrations er
          JOIN events e ON e.id = er.event_id
         WHERE er.user_id = $1
-        ORDER BY er.created_at DESC`,
+        ORDER BY er.created_at DESC
+        LIMIT 200`,
       [id]
     ),
-    pool.query(
-      `SELECT id, requester_id, recipient_id, status, created_at, responded_at
+    databasePool.query(
+      `SELECT id, requester_id, recipient_id, status, created_at, updated_at
          FROM connections
         WHERE requester_id = $1 OR recipient_id = $1
-        ORDER BY created_at DESC`,
+        ORDER BY created_at DESC
+        LIMIT 200`,
+      [id]
+    ),
+    databasePool.query(
+      `SELECT id, original_name, mime_type, size_bytes, entity_type, created_at
+         FROM files
+        WHERE uploaded_by = $1
+        ORDER BY created_at DESC
+        LIMIT 200`,
+      [id]
+    ),
+    databasePool.query(
+      `SELECT id, title, body, notification_type, read_at, created_at
+         FROM notifications
+        WHERE user_id = $1
+        ORDER BY created_at DESC
+        LIMIT 200`,
       [id]
     ),
   ]);
 
-  await pool.query(
+  await databasePool.query(
     `INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata)
      VALUES ($1, 'MEMBER_DATA_EXPORT', 'USER', $2, $3::jsonb)`,
     [id, id, JSON.stringify({ exportedAt: new Date().toISOString() })]
@@ -604,11 +624,109 @@ async function exportMyProfileData(pool, userId) {
     job_applications: applications.rows,
     event_registrations: registrations.rows,
     connections: connections.rows,
+    files: files.rows,
+    notifications: notifications.rows,
   };
+}
+
+async function deleteMyAccount(databasePool, userId, confirmation) {
+  const id = uuid(userId, "userId");
+  if (typeof confirmation !== "string" || confirmation.trim().toUpperCase() !== "DELETE") {
+    throw new HttpError(
+      400,
+      "invalid_confirmation",
+      'Confirm permanent account deletion by typing "DELETE".'
+    );
+  }
+
+  const client = await databasePool.connect();
+  const stagedFiles = [];
+  try {
+    await client.query("BEGIN");
+    const userRes = await client.query(
+      `SELECT id, role, status
+         FROM users
+        WHERE id = $1
+        FOR UPDATE`,
+      [id]
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      throw new HttpError(404, "user_not_found", "Account not found.");
+    }
+    if (user.role === "SYSTEM_ADMIN" && user.status === "ACTIVE") {
+      const adminCountRes = await client.query(
+        `SELECT COUNT(*)::int AS active_admins
+           FROM users
+          WHERE role = 'SYSTEM_ADMIN' AND status = 'ACTIVE'`
+      );
+      if ((adminCountRes.rows[0]?.active_admins ?? 0) <= 1) {
+        throw new HttpError(
+          403,
+          "last_admin_delete_forbidden",
+          "Cannot delete the sole active system administrator account."
+        );
+      }
+    }
+
+    const fileRows = await client.query(
+      `SELECT id, storage_path
+         FROM files
+        WHERE uploaded_by = $1 OR (entity_type = 'PROFILE_IMAGE' AND entity_id = $1)
+           OR (entity_type = 'MEMBER_RESUME' AND entity_id = $1)`,
+      [id]
+    );
+    for (const fileRow of fileRows.rows) {
+      const staged = await stageStoredFile(fileRow.storage_path);
+      if (staged) stagedFiles.push(staged);
+    }
+
+    await client.query("SAVEPOINT before_delete_audit");
+    try {
+      await client.query(
+        `INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, 'MEMBER_ACCOUNT_DELETED', 'USER', $2, $3::jsonb)`,
+        [id, id, JSON.stringify({ deletedAt: new Date().toISOString(), role: user.role })]
+      );
+    } catch (auditErr) {
+      await client.query("ROLLBACK TO SAVEPOINT before_delete_audit");
+      logger.warn("Account deletion audit entry skipped.", { code: auditErr?.code || "unknown" });
+    }
+
+    await client.query(`DELETE FROM files WHERE uploaded_by = $1`, [id]);
+    await client.query(`DELETE FROM profiles WHERE id = $1`, [id]);
+    await client.query(`DELETE FROM users WHERE id = $1`, [id]);
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); }
+    catch (rollbackError) {
+      logger.error("Account deletion rollback failed.", { code: rollbackError?.code || "unknown" });
+    }
+    for (const staged of stagedFiles) {
+      try { await restoreStagedFile(staged); }
+      catch (restoreError) {
+        logger.error("Could not restore staged file after account deletion rollback.", {
+          code: restoreError?.code || "unknown",
+        });
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  for (const staged of stagedFiles) {
+    try { await purgeStagedFile(staged); }
+    catch (cleanupError) {
+      logger.error("Could not purge deleted account file.", { code: cleanupError?.code || "unknown" });
+    }
+  }
+  return { deleted: true };
 }
 
 module.exports = {
   computeProfileCompletion,
+  deleteMyAccount,
   deleteProfileImage,
   deleteProfileResume,
   exportMyProfileData,

@@ -23,8 +23,8 @@ function createAuthRouter({
         "SELECT id, name FROM business_categories ORDER BY name"
       );
       return res.json({ data: rows });
-    } catch {
-      console.error("Business category lookup failed.");
+    } catch (error) {
+      logger.error("Business category lookup failed.", { code: error?.code || "unknown" });
       return res.status(503).json({
         error: {
           code: "category_lookup_unavailable",
@@ -48,8 +48,8 @@ function createAuthRouter({
         profile: applicationAccount?.profile ?? null,
         profileCompletionRequired: !applicationAccount?.profile,
       });
-    } catch {
-      console.error("Application account lookup failed.");
+    } catch (error) {
+      logger.error("Application account lookup failed.", { code: error?.code || "unknown" });
       return res.status(503).json({
         error: {
           code: "account_lookup_unavailable",

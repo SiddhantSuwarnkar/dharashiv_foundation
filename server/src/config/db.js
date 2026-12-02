@@ -3,7 +3,9 @@ const fs = require("node:fs");
 const { Pool } = require("pg");
 const { logger } = require("../lib/logger");
 
-require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+if (process.env.NODE_ENV !== "production") {
+  require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+}
 
 const dbPort = Number(process.env.DB_PORT || 5432);
 if (!Number.isInteger(dbPort) || dbPort < 1 || dbPort > 65535) {
@@ -23,7 +25,8 @@ const sslCaPath = process.env.DB_SSL_CA_PATH;
 
 const ssl = sslEnabled
   ? {
-       rejectUnauthorized: true,
+      rejectUnauthorized: true,
+      minVersion: "TLSv1.2",
       ...(sslCaPath ? { ca: fs.readFileSync(path.resolve(sslCaPath), "utf8") } : {}),
     }
   : undefined;
@@ -63,4 +66,13 @@ async function testDatabaseConnection() {
   await pool.query("SELECT 1");
 }
 
-module.exports = { pool, testDatabaseConnection, validateDatabaseConfig };
+function getPoolMetrics() {
+  return {
+    max: poolMax,
+    totalCount: pool.totalCount ?? 0,
+    idleCount: pool.idleCount ?? 0,
+    waitingCount: pool.waitingCount ?? 0,
+  };
+}
+
+module.exports = { getPoolMetrics, pool, testDatabaseConnection, validateDatabaseConfig };

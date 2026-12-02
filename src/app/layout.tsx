@@ -11,6 +11,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://dharashiv-foundation-chi.vercel.app";
+const allowIndexing =
+  process.env.VERCEL_ENV !== "preview" && process.env.NEXT_PUBLIC_ALLOW_INDEXING !== "false";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -20,9 +22,6 @@ export const metadata: Metadata = {
   },
   description:
     "Dharashiv Foundation brings together students, professionals, entrepreneurs, businesses, and people from Dharashiv to build meaningful connections and opportunities.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "en_IN",
@@ -32,8 +31,8 @@ export const metadata: Metadata = {
     description: "One community. One connection to Dharashiv. Endless possibilities.",
   },
   robots: {
-    index: true,
-    follow: true,
+    index: allowIndexing,
+    follow: allowIndexing,
   },
 };
 

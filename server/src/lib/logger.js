@@ -3,13 +3,15 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const requestStorage = new AsyncLocalStorage();
 
 const SENSITIVE_KEY_PATTERN =
-  /password|passwd|token|secret|authorization|cookie|email|phone|mobile|dob|date_of_birth|biography|resume|cover_letter|address|notes/i;
+  /password|passwd|token|secret|authorization|cookie|email|phone|mobile|dob|date_of_birth|biography|resume|cover_letter|address|notes|full_name|fullName|village|taluka|district|current_city|apikey/i;
 
 function redactString(value) {
   if (typeof value !== "string") return value;
   return value
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
-    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, "[REDACTED_JWT]");
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, "[REDACTED_JWT]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED_EMAIL]")
+    .replace(/(?<![A-Za-z0-9-])(?:\+?\d[\d\s-]{8,}\d)(?![A-Za-z0-9-])/g, "[REDACTED_PHONE]");
 }
 
 function redactSensitive(value, depth = 0) {

@@ -1,8 +1,11 @@
 const path = require("node:path");
 const { createClient } = require("@supabase/supabase-js");
+const { getRequestContext } = require("../lib/logger");
 const { CircuitBreaker, RetryBudget, fetchWithResilience } = require("../lib/resilience");
 
-require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+if (process.env.NODE_ENV !== "production") {
+  require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+}
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabasePublishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -11,6 +14,17 @@ if (!supabaseUrl || !supabasePublishableKey) {
   throw new Error(
     "Missing required Supabase configuration: SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY."
   );
+}
+try {
+  const parsedSupabaseUrl = new URL(supabaseUrl);
+  if (
+    parsedSupabaseUrl.protocol !== "https:" &&
+    (process.env.NODE_ENV === "production" || parsedSupabaseUrl.protocol !== "http:")
+  ) {
+    throw new Error("Invalid protocol");
+  }
+} catch {
+  throw new Error("SUPABASE_URL must be a valid URL (HTTPS in production).");
 }
 
 const supabaseBreaker = new CircuitBreaker({
@@ -27,6 +41,16 @@ const SUPABASE_FETCH_OPTIONS = {
   maxRetries: 2,
 };
 
+function withTraceHeaders(headers = {}) {
+  const ctx = getRequestContext();
+  if (!ctx) return headers;
+  return {
+    ...headers,
+    ...(ctx.requestId ? { "X-Request-ID": ctx.requestId } : {}),
+    ...(ctx.traceparent ? { traceparent: ctx.traceparent } : {}),
+  };
+}
+
 const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
     autoRefreshToken: false,
@@ -34,8 +58,13 @@ const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     persistSession: false,
   },
   global: {
-    fetch(url, init) {
-      return fetchWithResilience(url, init, SUPABASE_FETCH_OPTIONS);
+    fetch(url, init = {}) {
+      const mergedHeaders = new Headers(init.headers || {});
+      const trace = withTraceHeaders();
+      for (const [k, v] of Object.entries(trace)) {
+        if (!mergedHeaders.has(k)) mergedHeaders.set(k, v);
+      }
+      return fetchWithResilience(url, { ...init, headers: mergedHeaders }, SUPABASE_FETCH_OPTIONS);
     },
   },
 });
@@ -45,10 +74,10 @@ async function verifyUserPassword(email, expectedUserId, password) {
     `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`,
     {
       method: "POST",
-      headers: {
+      headers: withTraceHeaders({
         apikey: supabasePublishableKey,
         "Content-Type": "application/json",
-      },
+      }),
       body: JSON.stringify({ email, password }),
     },
     { ...SUPABASE_FETCH_OPTIONS, maxRetries: 0 }
@@ -66,11 +95,11 @@ async function updateUserPassword(accessToken, newPassword) {
     `${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`,
     {
       method: "PUT",
-      headers: {
+      headers: withTraceHeaders({
         apikey: supabasePublishableKey,
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-      },
+      }),
       body: JSON.stringify({ password: newPassword }),
     },
     { ...SUPABASE_FETCH_OPTIONS, maxRetries: 0 }

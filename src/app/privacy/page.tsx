@@ -6,6 +6,9 @@ import { Footer } from "@/components/layout/Footer";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: "How Dharashiv Foundation collects, protects, and lets members control their data.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPage() {
@@ -34,9 +37,13 @@ export default function PrivacyPage() {
             We use essential session cookies via Supabase authentication strictly to maintain secure sign-in state. No third-party advertising trackers are used.
           </p>
 
-          <h2 className="text-lg font-semibold text-foreground pt-2">4. Data Portability &amp; Inquiries</h2>
+          <h2 className="text-lg font-semibold text-foreground pt-2">4. Data Portability, Retention &amp; Erasure</h2>
           <p>
-            Authenticated members can export their profile and activity records via <code className="text-xs bg-muted px-1.5 py-0.5 rounded">/api/profile/me/export</code>.
+            Account profiles and uploaded documents are retained while your membership remains active, and immutable security audit logs
+            (recording administrative status changes, data exports, and deletions) are retained without personal profile fields for compliance.
+            Authenticated members can download a machine-readable JSON export or permanently erase their profile, connections, and uploaded
+            files at any time from <strong>Settings → Data &amp; Privacy</strong> (backed by <code className="text-xs bg-muted px-1.5 py-0.5 rounded">/api/profile/me/export</code> and <code className="text-xs bg-muted px-1.5 py-0.5 rounded">DELETE /api/profile/me</code>).
+            Authentication sessions and Google OAuth sign-in are processed by Supabase Auth under strict encryption.
             Please review our <Link href="/terms" className="text-primary underline">Terms of Service</Link> for community usage policies.
           </p>
         </section>

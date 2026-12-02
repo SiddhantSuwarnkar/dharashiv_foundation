@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   businessCategories,
+  deleteMe,
   exportMe,
   me,
   removeProfileImage,
@@ -15,6 +16,7 @@ const router = express.Router();
 
 router.get("/me", me);
 router.get("/me/export", exportMe);
+router.delete("/me", deleteMe);
 router.patch("/me", updateMe);
 router.get("/business-categories", businessCategories);
 router.post("/me/profile-image", receiveUpload.single("file"), uploadProfileImage);

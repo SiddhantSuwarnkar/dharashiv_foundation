@@ -1,3 +1,4 @@
+const { logger } = require("../lib/logger");
 const { computeProfileCompletion } = require("./profile");
 
 const registrationCategories = new Set([
@@ -70,6 +71,9 @@ function validateProfile(input, email) {
   }
   if (!genders.has(profile.gender)) {
     throw new RegistrationValidationError("Select a valid gender.");
+  }
+  if (!profile.termsAccepted) {
+    throw new RegistrationValidationError("You must accept the Terms of Service and Privacy Policy.");
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth)) {
     throw new RegistrationValidationError("Enter a valid date of birth.");
@@ -265,8 +269,8 @@ async function completeRegistration({ pool, user, input }) {
   } catch (error) {
     try {
       await client.query("ROLLBACK");
-    } catch {
-      console.error("Registration transaction rollback failed.");
+    } catch (rollbackError) {
+      logger.error("Registration transaction rollback failed.", { code: rollbackError?.code || "unknown" });
     }
     throw error;
   } finally {

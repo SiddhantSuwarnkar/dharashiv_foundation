@@ -1,5 +1,6 @@
 const { pool } = require("../config/db");
 const supabase = require("../config/supabase");
+const { logger } = require("../lib/logger");
 
 const supportedRoles = new Set(["SYSTEM_ADMIN", "GENERAL_MEMBER"]);
 
@@ -59,8 +60,8 @@ function createAuthorizationMiddleware(databasePool = pool) {
           WHERE supabase_uid = $1`,
         [req.user.id]
       ));
-    } catch {
-      console.error("Application authorization lookup failed.");
+    } catch (error) {
+      logger.error("Application authorization lookup failed.", { code: error?.code || "unknown" });
       res.status(503).json({
         error: { code: "authorization_unavailable", message: "Unable to verify application permissions." },
       });

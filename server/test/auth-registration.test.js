@@ -37,6 +37,7 @@ const profile = {
   registrationCategory: "business",
   businessCategory,
   businessType: "Testing",
+  termsAccepted: true,
 };
 
 function registerToken(token, id, email, emailConfirmedAt, userMetadata = {}) {

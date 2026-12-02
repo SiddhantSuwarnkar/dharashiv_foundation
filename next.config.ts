@@ -30,10 +30,11 @@ const nextConfig: NextConfig = {
   async headers() {
     const apiOrigin = safeOrigin(process.env.NEXT_PUBLIC_API_URL);
     const supabaseOrigin = safeOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    const devLocalFallback = process.env.NODE_ENV !== "production" ? ["http://localhost:5000"] : [];
     const connectSources = [
       "'self'",
       "https://*.supabase.co",
-      ...(apiOrigin ? [apiOrigin] : ["http://localhost:5000"]),
+      ...(apiOrigin ? [apiOrigin] : devLocalFallback),
       ...(supabaseOrigin ? [supabaseOrigin] : []),
     ].join(" ");
     const imgSources = [
@@ -45,7 +46,7 @@ const nextConfig: NextConfig = {
       "https://ui-avatars.com",
       "https://upload.wikimedia.org",
       "https://*.supabase.co",
-      ...(apiOrigin ? [apiOrigin] : ["http://localhost:5000"]),
+      ...(apiOrigin ? [apiOrigin] : devLocalFallback),
     ].join(" ");
 
     const csp = [
@@ -74,7 +75,13 @@ const nextConfig: NextConfig = {
         value: "max-age=31536000; includeSubDomains",
       });
     }
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        source: "/images/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+    ];
   },
 };
 
